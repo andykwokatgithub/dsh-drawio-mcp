@@ -96,6 +96,15 @@ window.__ModuleLoader__.load({
       return out
     }
 
+    // Turn data reaches a slot owner as a Map on current Harness versions and
+    // could arrive as a plain object elsewhere; read both without throwing.
+    function turnDataOf(turn, key) {
+      const data = turn && turn.data
+      if (data === undefined || data === null) return undefined
+      if (typeof data.get === 'function') return data.get(key)
+      return data[key]
+    }
+
     function editorUrlOf(text) {
       const match = EDITOR_URL.exec(text)
       return match ? match[0].replace(/[),.;:]+$/, '') : null
@@ -457,7 +466,7 @@ window.__ModuleLoader__.load({
     function TurnPreview(props) {
       const labels = labelsFor(props.t)
       const turn = props && props.turn
-      const data = turn && turn.data ? turn.data.get(DRAWIO_TURN) : undefined
+      const data = turnDataOf(turn, DRAWIO_TURN)
       const diagrams = data && Array.isArray(data.diagrams) ? data.diagrams : []
       if (diagrams.length === 0) return null
       return h(
@@ -493,16 +502,26 @@ window.__ModuleLoader__.load({
             ),
           'drawio: turn preview',
         )
-        // Optional: a profile without the conversation engine still gets the
-        // inline tool cards, just no turn-tail panel.
-        const conversation = ctx.get('uiConversation')
-        if (conversation !== undefined && typeof conversation.events?.register === 'function') {
-          try {
-            conversation.events.register(drawioTurnDefinition)
-          } catch (error) {
-            if (!(error instanceof Error) || !error.message.includes('already registered')) throw error
-          }
-        }
+        // The projection must be registered lazily: `uiConversation` is not
+        // necessarily available while this Client module applies, and a missed
+        // registration is invisible until the turn panels silently disappear.
+        // `ctx.inject` runs the callback once the service exists, and the scope
+        // removes the Definition again when the service goes away.
+        ctx.inject(['uiConversation'], scope => {
+          const conversation =
+            typeof scope.get === 'function' ? scope.get('uiConversation') : scope.uiConversation
+          if (conversation === undefined || typeof conversation.events?.register !== 'function') return
+          scope.effect(() => {
+            try {
+              const dispose = conversation.events.register(drawioTurnDefinition)
+              return () => dispose()
+            } catch (error) {
+              // A reloaded Client can meet its own Definition still registered.
+              if (!(error instanceof Error) || !error.message.includes('already registered')) throw error
+              return () => {}
+            }
+          }, 'drawio: turn projection')
+        })
       },
     }
   },

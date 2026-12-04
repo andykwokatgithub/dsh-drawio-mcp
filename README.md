@@ -44,8 +44,28 @@ The client half (`client.js`) adds two contributions:
   reads `turn.data.get('drawioTurn')`.
 
 Deriving the panel from the session log rather than client memory is what makes
-it per-turn, reload-proof, and impossible to leak across sessions. Visible text
-goes through the Client locale service under the `drawio` namespace.
+it per-turn and impossible to leak across sessions. Visible text goes through the
+Client locale service under the `drawio` namespace.
+
+The definition is registered through `ctx.inject(['uiConversation'], …)`, not
+`ctx.get()` inside `apply`: the conversation service is not guaranteed to exist
+while this Client module applies, and a registration that silently never happens
+costs every turn panel.
+
+### Only loaded turns have panels
+
+The panel can only describe turns the Client has loaded, and the UI opens a
+session with a **windowed** view of its log: `HISTORY_PAGE_OPTIONS` asks for
+`maxMessages: 500` with `turnWindow: { minMessages: 50, minTurns: 2 }`, and the
+host's `paginate` cuts at the second-from-last `turn/start`. Reopening a long
+session therefore starts at roughly the last two turns.
+
+A turn outside that window has no events to fold, so it has no panel — and if
+those last turns drew nothing, the reopened conversation shows no panel at all
+even though every earlier diagram is still in the log. Scrolling up calls
+`loadOlder()`, which prepends the older page and folds it, and the panels appear
+in the turns that come into view. The diagram itself is never lost: it is in
+`tool/result` for as long as the session exists.
 
 ## Layout
 
