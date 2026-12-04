@@ -1,0 +1,19 @@
+- insert:
+    - id: drawio-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: drawio
+        transport: stdio
+        # The DSH process already runs on the Node that will host the server, so
+        # deriving the executable keeps this working across nvm version switches.
+        command: !!js process.execPath
+        args:
+          - C:/AndyROOT/Working/dsh-drawio-mcp/runtime/node_modules/@drawio/mcp/src/index.js
+        cwd: C:/AndyROOT/Working/dsh-drawio-mcp/runtime
+        # The diagram renders in the conversation card; only the card's own
+        # button may open a browser tab, so the tool returns the link alone.
+        env:
+          DRAWIO_BROWSER: 'off'
+        failOnStartupError: true
+    - id: drawio-diagram-card
+      name: '@local/drawio-mcp'

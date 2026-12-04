@@ -1,0 +1,8 @@
+{
+  "name": "drawio-mcp-runtime",
+  "private": true,
+  "description": "Pinned @drawio/mcp install that the DSH bundle starts over stdio.",
+  "dependencies": {
+    "@drawio/mcp": "1.13.1"
+  }
+}
