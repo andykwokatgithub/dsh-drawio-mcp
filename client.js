@@ -543,29 +543,60 @@ window.__ModuleLoader__.load({
         return () => window.removeEventListener('keydown', onKey)
       }, [modal])
 
-      // The viewer fits itself once, when it loads, to the box it sees at that
-      // moment. A frame mounted in the same commit as the dialog can be measured
-      // before the dialog settles (a scaled shell, a font swap, the head row),
-      // keeps that fit, and then shows a page wider than its box — which crops
-      // the page's left edge, the edge a centred page loses first. Mounting the
-      // frame one painted layout later is the whole fix; the dialog is empty for
-      // a frame or two, and the viewer then fits the size it actually has.
+      // draw.io's viewer fits the page exactly once, when it loads, to the box it
+      // measures then — and never again. So the frame must not exist until the
+      // dialog has a real box: an iframe loaded while its slot is still 0×0 keeps
+      // a 100% zoom that neither the browser nor the viewer ever revisits, which
+      // is the page sitting oversized in the dialog with both sides cut off.
+      // Once the frame is up, a box that changes size (a sidebar opening, a window
+      // resize) reloads it for the same reason.
       const [ready, setReady] = React.useState(false)
+      const [frameKey, setFrameKey] = React.useState(0)
+      const frameBox = React.useRef(null)
 
       React.useEffect(() => {
         if (!modal) {
           setReady(false)
           return undefined
         }
+        const measurable = () => {
+          const node = frameBox.current
+          if (node === null) return false
+          const rect = node.getBoundingClientRect()
+          if (rect.width < 2 || rect.height < 2) return false
+          setReady(true)
+          return true
+        }
+        if (measurable()) return undefined
         const schedule = typeof requestAnimationFrame === 'function'
           ? requestAnimationFrame
           : callback => setTimeout(callback, 16)
         const cancel = typeof cancelAnimationFrame === 'function'
           ? cancelAnimationFrame
           : clearTimeout
-        let handle = schedule(() => { handle = schedule(() => setReady(true)) })
+        let handle = schedule(function poll() { if (!measurable()) handle = schedule(poll) })
         return () => cancel(handle)
       }, [modal])
+
+      React.useEffect(() => {
+        if (!ready) return undefined
+        const node = frameBox.current
+        if (node === null || typeof ResizeObserver !== 'function') return undefined
+        let size = node.getBoundingClientRect()
+        let timer
+        const observer = new ResizeObserver(() => {
+          const next = node.getBoundingClientRect()
+          if (Math.abs(next.width - size.width) < 2 && Math.abs(next.height - size.height) < 2) return
+          size = next
+          clearTimeout(timer)
+          timer = setTimeout(() => setFrameKey(key => key + 1), 250)
+        })
+        observer.observe(node)
+        return () => {
+          clearTimeout(timer)
+          observer.disconnect()
+        }
+      }, [ready])
 
       const title = total > 1 ? `${labels.title()} ${labels.index(index, total)}` : labels.title()
 
@@ -645,14 +676,26 @@ window.__ModuleLoader__.load({
                     h(CloseIcon, {}),
                   ),
                 ),
-                ready
-                  ? h('iframe', {
-                      src: diagram.viewerUrl,
-                      title,
-                      ...FRAME_PROPS,
-                      style: { ...styles.frame, flex: 1, minHeight: 0 },
-                    })
-                  : h('div', { style: { ...styles.frame, flex: 1, minHeight: 0 } }),
+                h(
+                  'div',
+                  {
+                    ref: frameBox,
+                    style: { flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' },
+                  },
+                  ready
+                    ? h('iframe', {
+                        key: frameKey,
+                        src: diagram.viewerUrl,
+                        title,
+                        ...FRAME_PROPS,
+                        // The dialog is user-initiated and covers the viewport, so
+                        // lazy loading buys nothing and can start the viewer before
+                        // its slot has a size.
+                        loading: 'eager',
+                        style: { display: 'block', width: '100%', height: '100%', border: 'none' },
+                      })
+                    : null,
+                ),
               ),
             )
           : null,

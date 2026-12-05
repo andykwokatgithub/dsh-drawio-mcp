@@ -12,11 +12,12 @@
         args:
           - node_modules/@drawio/mcp/src/index.js
         # The vendored runtime lives inside this package, and the package is
-        # linked into the active profile — the one path an injected rule can name
-        # without knowing where the checkout is. A profile that installed the
-        # package without linking it falls back to `runtime/`, relative to the
-        # directory DSH was started in.
-        cwd: !!js "process.env.DSH_PROFILE_DIR ? process.env.DSH_PROFILE_DIR + '/node_modules/dsh-drawio/runtime' : (process.env.DSH_HOME && process.env.DSH_PROFILE ? process.env.DSH_HOME + '/profiles/' + process.env.DSH_PROFILE + '/node_modules/dsh-drawio/runtime' : 'runtime')"
+        # installed into the profile that mounts it. `baseUrl` is the profile
+        # directory the Host sets before it evaluates config expressions, so this
+        # names the installed copy without knowing where the checkout is. The
+        # `$DSH_PROFILE_DIR` fallback covers an evaluation scope without `baseUrl`;
+        # DSH_* variables are set for tool processes, not necessarily for the Host.
+        cwd: !!js "typeof baseUrl === 'undefined' ? (process.env.DSH_PROFILE_DIR ? process.env.DSH_PROFILE_DIR + '/node_modules/dsh-drawio/runtime' : 'runtime') : process.getBuiltinModule('node:url').fileURLToPath(new URL('node_modules/dsh-drawio/runtime', baseUrl))"
         # The diagram renders in the conversation card; only the card's own
         # button may open a browser tab, so the tool returns the link alone.
         env:
