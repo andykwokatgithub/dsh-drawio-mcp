@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+/**
+ * Installs the pinned draw.io MCP server and re-applies the vendored patch.
+ *
+ * `runtime/node_modules` is deliberately not in git: the lockfile and this
+ * script reproduce it on any machine, and `repatch.mjs` is what keeps the two
+ * result-text edits from being silently reverted by an install. A plain
+ * `npm install` in `runtime/` is not enough — it overwrites the patched files
+ * and the server starts telling the model to paste a 3 KB URL into every reply.
+ *
+ * Run: node scripts/prepare-runtime.mjs
+ */
+import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)))
+const runtime = join(root, 'runtime')
+const entry = join(runtime, 'node_modules', '@drawio', 'mcp', 'src', 'index.js')
+const npmArgs = ['ci', '--omit=dev', '--no-audit', '--no-fund']
+
+// npm is a .cmd shim on Windows, which can only be reached through cmd.exe. Going
+// through the shell with an argument list is deprecated (it concatenates without
+// escaping), so the command line is spelled out here instead.
+const win = process.platform === 'win32'
+
+if (!existsSync(join(runtime, 'package-lock.json'))) {
+  console.error('prepare-runtime: runtime/package-lock.json is missing; refusing an unpinned install')
+  process.exit(1)
+}
+
+const install = win
+  ? spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', 'npm', ...npmArgs], {
+      cwd: runtime,
+      stdio: 'inherit',
+    })
+  : spawnSync('npm', npmArgs, { cwd: runtime, stdio: 'inherit' })
+if (install.status !== 0) {
+  console.error('prepare-runtime: npm ci failed in runtime/')
+  process.exit(install.status ?? 1)
+}
+
+const patch = spawnSync(process.execPath, [join(root, 'scripts', 'repatch.mjs')], {
+  cwd: root,
+  stdio: 'inherit',
+})
+if (patch.status !== 0) {
+  console.error('prepare-runtime: repatch failed; the server would run unpatched')
+  process.exit(patch.status ?? 1)
+}
+
+if (!existsSync(entry)) {
+  console.error(`prepare-runtime: ${entry} is missing after the install`)
+  process.exit(1)
+}
+console.log('prepare-runtime: @drawio/mcp installed and patched')

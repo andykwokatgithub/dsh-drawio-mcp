@@ -1,15 +1,36 @@
 {
-  "name": "@local/drawio-mcp",
+  "name": "dsh-drawio",
   "version": "0.3.0",
-  "private": true,
-  "description": "Connects the official draw.io MCP tool server to DSH and draws its diagrams in the conversation.",
+  "description": "draw.io diagrams in DSH: the official draw.io MCP server, plus the conversation card, turn panel and sidebar preview that render it.",
   "type": "module",
+  "license": "MIT",
+  "author": "AndyKwok <andykwok@qq.com>",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "drawio",
+    "draw.io",
+    "diagram",
+    "flowchart",
+    "architecture",
+    "mcp"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AndyKwok/dsh-drawio.git"
+  },
+  "homepage": "https://github.com/AndyKwok/dsh-drawio#readme",
+  "bugs": {
+    "url": "https://github.com/AndyKwok/dsh-drawio/issues"
+  },
   "engines": {
-    "node": ">=22.19.0"
+    "node": ">=22.19.0",
+    "dsh": ">=0.2.3-alpha.3 <0.3.0"
   },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
@@ -18,9 +39,23 @@
     "client.js",
     "cordis.patch.yml",
     "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md",
     "locale/*.json",
-    "icon.svg"
+    "icon.svg",
+    "scripts/prepare-runtime.mjs",
+    "scripts/repatch.mjs",
+    "scripts/validate.mjs",
+    "runtime/package.json",
+    "runtime/package-lock.json"
   ],
+  "scripts": {
+    "postinstall": "node scripts/prepare-runtime.mjs",
+    "prepare-runtime": "node scripts/prepare-runtime.mjs",
+    "validate": "node scripts/validate.mjs .",
+    "test": "node --check index.js && node --check client.js && node scripts/validate.mjs ."
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -30,7 +65,8 @@
       "immediately": true,
       "inject": [
         "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-conversation"
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar-documentpreview"
       ]
     }
   }

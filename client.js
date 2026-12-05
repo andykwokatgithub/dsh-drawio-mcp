@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/drawio-mcp',
+  id: 'dsh-drawio',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -14,6 +14,13 @@ window.__ModuleLoader__.load({
     const DRAWIO_TOOLS = new Set(TOOL_KEYS)
     const DRAWIO_TURN = 'drawioTurn'
     const LOCALE_NS = 'drawio'
+    // The right Sidebar's document viewer picks an implementation by suffix;
+    // this id is both its metadata name and the key of its body component, so
+    // it is kept in step with the package name. A sidebar tab that was open
+    // under the old id is simply reopened once after the rename.
+    const DRAWIO_PREVIEW = 'dsh-drawio/diagram'
+    const VIEWER_ORIGIN = 'https://viewer.diagrams.net/'
+    const EDITOR_ORIGIN = 'https://app.diagrams.net/'
 
     // Visible text goes through the Client locale service; these strings are the
     // registered dictionaries and, for a profile without that service, the
@@ -33,6 +40,16 @@ window.__ModuleLoader__.load({
           noUrl: '结果里没有图表链接。',
           multiple: '{index}/{total}',
         },
+        preview: {
+          // The selector beside it lists modes, so this names the mode and the
+          // action beside it names the destination; "draw.io" appears once.
+          title: '图表',
+          frame: 'draw.io 图表预览',
+          loading: '正在解析图表…',
+          failed: '这个文件里没有可显示的 draw.io 图表。',
+          hint: '右上角的「打开方式」可以切换成纯文本。',
+          edit: '在 draw.io 中打开',
+        },
       },
       en: {
         card: {
@@ -48,24 +65,36 @@ window.__ModuleLoader__.load({
           noUrl: 'No diagram link in the result.',
           multiple: '{index}/{total}',
         },
+        preview: {
+          title: 'Diagram',
+          frame: 'draw.io diagram preview',
+          loading: 'Reading the diagram…',
+          failed: 'This file holds no draw.io diagram to show.',
+          hint: 'Use “Open with” in the toolbar to read it as text.',
+          edit: 'Open in draw.io',
+        },
       },
     }
     const FALLBACK = DICTIONARY.zh.card
+    const FALLBACK_PREVIEW = DICTIONARY.zh.preview
+
+    /** One localized string, or the dictionary's own text when nothing answers. */
+    function stringOf(t, key, fallback) {
+      if (typeof t === 'function') {
+        try {
+          const value = t(key)
+          if (typeof value === 'string' && value.length > 0 && value !== key) return value
+        } catch {
+          // A missing namespace or an unready locale service is a fallback, not a failure.
+        }
+      }
+      return fallback
+    }
 
     /** Resolve the card's strings, falling back when no locale service is present. */
     function labelsFor(t) {
-      const read = key => {
-        if (typeof t !== 'function') return undefined
-        try {
-          const value = t('card.' + key)
-          return value === 'card.' + key ? undefined : value
-        } catch {
-          return undefined
-        }
-      }
       const fill = (key, params) => {
-        let text = read(key)
-        if (typeof text !== 'string' || text.length === 0) text = FALLBACK[key]
+        let text = stringOf(t, 'card.' + key, FALLBACK[key])
         if (params !== undefined) {
           for (const name of Object.keys(params)) text = text.split('{' + name + '}').join(String(params[name]))
         }
@@ -83,6 +112,29 @@ window.__ModuleLoader__.load({
         failed: () => fill('failed'),
         noUrl: () => fill('noUrl'),
         index: (index, total) => fill('multiple', { index: index + 1, total }),
+      }
+    }
+
+    /** Resolve the document preview's strings, falling back the same way. */
+    function previewLabels(t) {
+      const fill = key => stringOf(t, 'preview.' + key, FALLBACK_PREVIEW[key])
+      return {
+        frame: () => fill('frame'),
+        loading: () => fill('loading'),
+        failed: () => fill('failed'),
+        hint: () => fill('hint'),
+        edit: () => fill('edit'),
+      }
+    }
+
+    /** Bind this plugin's dictionary once, when the Client has that service. */
+    function bindDictionary(locale) {
+      if (locale === undefined || locale === null || typeof locale.bind !== 'function') return undefined
+      try {
+        const t = locale.bind(LOCALE_NS)
+        return typeof t === 'function' ? t : undefined
+      } catch {
+        return undefined
       }
     }
 
@@ -116,14 +168,78 @@ window.__ModuleLoader__.load({
     function viewerUrlOf(editorUrl) {
       try {
         const source = new URL(editorUrl)
-        const viewer = new URL('https://viewer.diagrams.net/')
+        const viewer = new URL(VIEWER_ORIGIN)
         viewer.hash = source.hash
         viewer.searchParams.set('lightbox', '1')
         viewer.searchParams.set('nav', '1')
+        // The editor link carries `border=10`, a page margin meant for a tab that
+        // has the whole window. In a frame the margin is dead space the viewer
+        // still counts when it fits the page, so the framed page sits larger than
+        // its box and loses its left edge. The sidebar preview already frames with
+        // `border=0`; the card and the modal must frame the same way.
+        viewer.searchParams.set('border', '0')
         return viewer.toString()
       } catch {
         return null
       }
+    }
+
+    // --------------------------------------------------- diagram document --
+    // A saved `.drawio` file is either an `<mxfile>` (one `<diagram>` per page)
+    // or a bare `<mxGraphModel>`. Only the document root is compressed, so the
+    // pages, their names and any page-level compression stay untouched.
+    const DRAWIO_DOCUMENT = /<mxfile[\s\S]*<\/mxfile>|<mxGraphModel[\s\S]*<\/mxGraphModel>/
+
+    /** The file's draw.io document, or null when the bytes hold none. */
+    function diagramXmlOf(text) {
+      const match = DRAWIO_DOCUMENT.exec(text)
+      return match ? match[0] : null
+    }
+
+    /**
+     * The file name a resource address ends with, decoded the way it was built;
+     * the body otherwise knows the document only by its bytes.
+     */
+    function fileNameOf(address) {
+      if (typeof address !== 'string' || address.length === 0) return null
+      const name = address.slice(address.lastIndexOf('/') + 1)
+      if (name === '') return null
+      try {
+        return decodeURIComponent(name)
+      } catch {
+        // A malformed percent sequence is still a name; showing it raw beats refusing it.
+        return name
+      }
+    }
+
+    // draw.io's compressed fragment, byte-for-byte what the editor writes:
+    // base64(deflateRaw(encodeURIComponent(xml))) behind a leading `R`.
+    async function fragmentOfXml(xml) {
+      if (typeof CompressionStream !== 'function') return null
+      const encoded = new TextEncoder().encode(encodeURIComponent(xml))
+      const deflated = new Uint8Array(await new Response(
+        new Blob([encoded]).stream().pipeThrough(new CompressionStream('deflate-raw')),
+      ).arrayBuffer())
+      let binary = ''
+      for (let index = 0; index < deflated.length; index += 0x8000) {
+        binary += String.fromCharCode.apply(null, deflated.subarray(index, index + 0x8000))
+      }
+      return 'R' + btoa(binary)
+    }
+
+    /**
+     * The two destinations one document has: the framed read-only viewer, and
+     * the editor a dense diagram is read in at full window width.
+     */
+    async function drawioUrlsOfXml(xml) {
+      const fragment = await fragmentOfXml(xml)
+      if (fragment === null) return null
+      const viewer = new URL(VIEWER_ORIGIN)
+      viewer.searchParams.set('lightbox', '1')
+      viewer.searchParams.set('nav', '1')
+      viewer.searchParams.set('border', '0')
+      viewer.hash = fragment
+      return { viewer: viewer.toString(), editor: EDITOR_ORIGIN + '#' + fragment }
     }
 
     // ------------------------------------------------------- turn projection --
@@ -200,6 +316,25 @@ window.__ModuleLoader__.load({
         textDecoration: 'none',
         whiteSpace: 'nowrap',
       },
+      // The document toolbar is a 38px row of 28px controls; a bare link would
+      // be the only element in it sitting on the text baseline, below a
+      // comfortable target, and answering no hover. This keeps the row's
+      // height, radius and hover surface; the accent still marks the action.
+      toolbarAction: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        height: 28,
+        padding: '0 6px',
+        borderRadius: 'var(--dsw-radius-sm)',
+        color: 'var(--dsw-alias-brand-primary)',
+        fontSize: 12,
+        lineHeight: 1,
+        whiteSpace: 'nowrap',
+        textDecoration: 'none',
+        flex: 'none',
+        cursor: 'pointer',
+      },
       frame: { display: 'block', width: '100%', border: 'none', background: 'var(--dsw-alias-bg-layer-2)' },
       note: {
         padding: '0 12px 10px',
@@ -215,6 +350,22 @@ window.__ModuleLoader__.load({
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-word',
       },
+      previewLine: {
+        // The host centres its own loading and empty states inside this pane;
+        // a top-left line would make the body jump between the two.
+        margin: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        height: '100%',
+        minHeight: 240,
+        padding: '0 24px',
+        textAlign: 'center',
+        fontSize: 12,
+        color: 'var(--dsw-alias-label-secondary)',
+        whiteSpace: 'pre-wrap',
+        wordBreak: 'break-word',
+      },
     }
 
     // The viewer loads the whole diagram itself, so the frame never needs the
@@ -222,6 +373,11 @@ window.__ModuleLoader__.load({
     const FRAME_PROPS = {
       loading: 'lazy',
       referrerPolicy: 'no-referrer',
+      // The viewer's own toolbar can copy a snapshot of the page. `clipboard-write`
+      // defaults to the embedding document only, so a cross-origin viewer frame
+      // needs the delegation spelled out or its camera button fails with
+      // "The Clipboard API has been blocked because of a permissions policy".
+      allow: 'clipboard-write',
     }
 
     function Header({ editorUrl, labels }) {
@@ -304,6 +460,15 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M2.5 8.5 V11.5 H5.5' }),
         h('path', { d: 'M8.5 11.5 H11.5 V8.5' }),
       )
+    // An arrow leaving its box: the destination is another application, which
+    // the row's own expand glyph (four corners) would not say.
+    const ExternalIcon = () =>
+      h(
+        SvgIcon,
+        { size: 12 },
+        h('path', { d: 'M5.5 2.5 H11.5 V8.5' }),
+        h('path', { d: 'M11.5 2.5 L2.5 11.5' }),
+      )
     const CloseIcon = () => h(SvgIcon, {}, h('path', { d: 'M3.5 3.5 L10.5 10.5' }), h('path', { d: 'M10.5 3.5 L3.5 10.5' }))
 
     const barStyles = {
@@ -376,6 +541,30 @@ window.__ModuleLoader__.load({
         const onKey = event => { if (event.key === 'Escape') setModal(false) }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
+      }, [modal])
+
+      // The viewer fits itself once, when it loads, to the box it sees at that
+      // moment. A frame mounted in the same commit as the dialog can be measured
+      // before the dialog settles (a scaled shell, a font swap, the head row),
+      // keeps that fit, and then shows a page wider than its box — which crops
+      // the page's left edge, the edge a centred page loses first. Mounting the
+      // frame one painted layout later is the whole fix; the dialog is empty for
+      // a frame or two, and the viewer then fits the size it actually has.
+      const [ready, setReady] = React.useState(false)
+
+      React.useEffect(() => {
+        if (!modal) {
+          setReady(false)
+          return undefined
+        }
+        const schedule = typeof requestAnimationFrame === 'function'
+          ? requestAnimationFrame
+          : callback => setTimeout(callback, 16)
+        const cancel = typeof cancelAnimationFrame === 'function'
+          ? cancelAnimationFrame
+          : clearTimeout
+        let handle = schedule(() => { handle = schedule(() => setReady(true)) })
+        return () => cancel(handle)
       }, [modal])
 
       const title = total > 1 ? `${labels.title()} ${labels.index(index, total)}` : labels.title()
@@ -456,7 +645,14 @@ window.__ModuleLoader__.load({
                     h(CloseIcon, {}),
                   ),
                 ),
-                h('iframe', { src: diagram.viewerUrl, title, ...FRAME_PROPS, style: { ...styles.frame, flex: 1, minHeight: 0 } }),
+                ready
+                  ? h('iframe', {
+                      src: diagram.viewerUrl,
+                      title,
+                      ...FRAME_PROPS,
+                      style: { ...styles.frame, flex: 1, minHeight: 0 },
+                    })
+                  : h('div', { style: { ...styles.frame, flex: 1, minHeight: 0 } }),
               ),
             )
           : null,
@@ -478,12 +674,136 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // --------------------------------------------------- sidebar document --
+    // A `.drawio` file opened in the right Sidebar is read by the document
+    // preview owner and handed over as complete bytes. The viewer resolves the
+    // whole document from the fragment, so the file itself is all the frame
+    // needs: no Host round trip, no second read of the path.
+    function DrawioDocument(props) {
+      const labels = previewLabels(props && props.t)
+      const content = props && props.content
+      // `undefined` until the owner delivers bytes, `null` when they hold no
+      // draw.io document (a renamed file, an empty file, a dropped write).
+      const xml = React.useMemo(() => {
+        if (content === undefined || content === null || content.kind !== 'bytes') return undefined
+        return diagramXmlOf(new TextDecoder().decode(content.data))
+      }, [content])
+      const [built, setBuilt] = React.useState(undefined)
+
+      React.useEffect(() => {
+        if (xml === undefined) {
+          setBuilt(undefined)
+          return
+        }
+        if (xml === null) {
+          setBuilt({ xml: null, url: null })
+          return
+        }
+        let active = true
+        void drawioUrlsOfXml(xml).then(
+          urls => { if (active) setBuilt({ xml, url: urls === null ? null : urls.viewer }) },
+          () => { if (active) setBuilt({ xml, url: null }) },
+        )
+        return () => { active = false }
+      }, [xml])
+
+      if (xml === undefined) return null
+      const name = fileNameOf(props && props.resourceAddress)
+      const unsupported = h(
+        'p',
+        { style: styles.previewLine, role: 'alert' },
+        labels.failed(),
+        '\n',
+        labels.hint(),
+      )
+      if (xml === null) return unsupported
+      // A rebuild for the same document keeps the old frame mounted only until
+      // the new fragment is ready; a stale fragment would show the old file.
+      if (built === undefined || built.xml !== xml) {
+        return h('p', { style: styles.previewLine }, labels.loading())
+      }
+      if (built.url === null) return unsupported
+      return h('iframe', {
+        src: built.url,
+        // Two `.drawio` tabs would otherwise share one accessible name.
+        title: name === null ? labels.frame() : name + ' — ' + labels.frame(),
+        ...FRAME_PROPS,
+        style: { ...styles.frame, height: '100%', minHeight: 240 },
+      })
+    }
+
+    // The framed viewer shows the whole page at the Sidebar's width, so a dense
+    // diagram is read in the editor instead of squeezed into the pane. Same
+    // destination and same fragment as the conversation card's own button.
+    function DrawioOpen(props) {
+      const labels = previewLabels(props && props.t)
+      const content = props && props.content
+      const xml = React.useMemo(() => {
+        if (content === undefined || content === null || content.kind !== 'bytes') return undefined
+        return diagramXmlOf(new TextDecoder().decode(content.data))
+      }, [content])
+      const [editor, setEditor] = React.useState(undefined)
+      const [hovered, setHovered] = React.useState(false)
+      const [focused, setFocused] = React.useState(false)
+
+      React.useEffect(() => {
+        if (xml === undefined || xml === null) return
+        let active = true
+        void drawioUrlsOfXml(xml).then(
+          urls => { if (active) setEditor(urls === null ? null : urls.editor) },
+          () => { if (active) setEditor(null) },
+        )
+        return () => { active = false }
+      }, [xml])
+
+      // The toolbar stays as it is until the address exists; a disabled stub
+      // would shift the reload button beside it.
+      if (typeof editor !== 'string') return null
+      return h(
+        'a',
+        {
+          href: editor,
+          target: '_blank',
+          rel: 'noreferrer',
+          // Keyboard focus gets the same surface a pointer gets on hover, so the
+          // control is findable without reaching for the mouse.
+          style: {
+            ...styles.toolbarAction,
+            background: hovered || focused ? 'var(--dsw-alias-interactive-bg-hover)' : 'transparent',
+          },
+          onMouseEnter: () => setHovered(true),
+          onMouseLeave: () => setHovered(false),
+          onFocus: () => setFocused(true),
+          onBlur: () => setFocused(false),
+        },
+        labels.edit(),
+        h(ExternalIcon, {}),
+      )
+    }
+
     return {
       inject: ['slots'],
       apply(ctx) {
-        const locale = ctx.get('locale')
-        if (locale !== undefined && typeof locale.register === 'function') {
-          ctx.effect(() => locale.register(LOCALE_NS, DICTIONARY), 'drawio: dictionaries')
+        // The locale service can appear after this module applies, and a
+        // dictionary registered against nothing never arrives: register it when
+        // the service exists, and resolve the bound translator on first use.
+        ctx.inject(['locale'], scope => {
+          const locale = typeof scope.get === 'function' ? scope.get('locale') : scope.locale
+          if (locale === undefined || typeof locale.register !== 'function') return
+          scope.effect(() => locale.register(LOCALE_NS, DICTIONARY), 'drawio: dictionaries')
+        })
+        let dictionary
+        const translate = () => {
+          if (dictionary === undefined) {
+            let locale
+            try {
+              locale = ctx.get('locale')
+            } catch {
+              locale = undefined
+            }
+            dictionary = bindDictionary(locale)
+          }
+          return dictionary
         }
         ctx.effect(
           () =>
@@ -501,6 +821,44 @@ window.__ModuleLoader__.load({
               ),
             ),
           'drawio: turn preview',
+        )
+        // Two public extension points make the sidebar preview: the metadata
+        // claims the `drawio` suffix, and the keyed document body draws it.
+        // Without the claim the file falls back to the text viewer, which is
+        // still offered as the second choice in the viewer menu.
+        ctx.inject(['documentPreviews'], scope => {
+          const previews =
+            typeof scope.get === 'function' ? scope.get('documentPreviews') : scope.documentPreviews
+          if (previews === undefined || typeof previews.register !== 'function') return
+          scope.effect(
+            () =>
+              previews.register({
+                id: DRAWIO_PREVIEW,
+                extensions: ['drawio', 'drawio.xml'],
+                priority: 'extension',
+                title: () => stringOf(translate(), 'preview.title', FALLBACK_PREVIEW.title),
+                loading: 'bytes-complete',
+                wrap: false,
+              }),
+            'drawio: sidebar preview',
+          )
+        })
+        ctx.effect(
+          () =>
+            ctx.slots.inject('sidebar.right.tab.document', () =>
+              ctx.slots.register({ name: 'sidebar.right.tab.document', key: DRAWIO_PREVIEW, locale: LOCALE_NS }, DrawioDocument),
+            ),
+          'drawio: sidebar body',
+        )
+        ctx.effect(
+          () =>
+            ctx.slots.inject('sidebar.right.tab.document.action', () =>
+              ctx.slots.register(
+                { name: 'sidebar.right.tab.document.action', key: DRAWIO_PREVIEW, locale: LOCALE_NS },
+                DrawioOpen,
+              ),
+            ),
+          'drawio: sidebar toolbar',
         )
         // The projection must be registered lazily: `uiConversation` is not
         // necessarily available while this Client module applies, and a missed

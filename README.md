@@ -4,6 +4,40 @@ Mounts the official draw.io MCP tool server (`@drawio/mcp`) as a stdio MCP
 server and renders its diagrams in the conversation, so the agent's tools appear
 as `mcp__drawio__*` and each result becomes a preview instead of a browser tab.
 
+## Install
+
+```bash
+# into a profile that already runs DSH
+dsh plugin --profile web add dsh-drawio
+```
+
+Install runs `postinstall` → `scripts/prepare-runtime.mjs`, which fetches the
+pinned `@drawio/mcp@1.13.1` into `runtime/` from its lockfile and re-applies the
+vendored patch. Without that step the tools still exist, but every result repeats
+the editor URL. To redo it by hand:
+
+```bash
+npm run prepare-runtime
+```
+
+Profiles that install through pnpm with a build-script allowlist (DSH's own
+profiles do) will block that `postinstall`. Either add `dsh-drawio` to
+`allowBuilds` in the profile's `pnpm-workspace.yaml`, or run the command above
+inside the installed package once.
+
+Restart DSH afterwards: the MCP row is composed at boot.
+
+## Requirements
+
+- **DSH `>=0.2.3-alpha.3 <0.3.0`** — declared as `engines.dsh`, so Plugin Manager
+  refuses a host outside that range. The client half uses `uiConversation`,
+  `locale` and `documentPreviews`.
+- **Node ≥ 22.19.0** — the sidebar preview compresses the document with
+  `CompressionStream('deflate-raw')` and computes the fragment itself.
+- **Network on first use** — the framed viewer, the ELK bundle, the shape index
+  (≈4.8 MB once) and the icon service are fetched, not shipped. Offline, a diagram
+  still renders from its own fragment, but fit, `search_shapes` and icons degrade.
+
 ## What it does
 
 **Eight MCP tools.** Three create diagrams, the rest support them.
@@ -17,11 +51,13 @@ as `mcp__drawio__*` and each result becomes a preview instead of a browser tab.
 | `search_shapes` | ~10,000 library shapes, returned as ready-to-use style strings |
 | `list_pages` / `get_page` / `set_page` | Read and rewrite one page of a local `.drawio` file |
 
-**Two places a diagram appears.**
+**Three places a diagram appears.**
 
 - An inline card in the tool's own row, during and after the call.
 - A collapsible panel at the **turn tail** — one per turn that drew something,
   so earlier turns keep their diagram after the tool rows collapse.
+- A **sidebar preview** for a saved `.drawio` file, so opening one from the right
+  Sidebar's Files page shows the diagram instead of its XML.
 
 **No browser unless asked.** `DRAWIO_BROWSER=off` keeps the server from opening
 a tab; the card's own *Edit in browser* button is the only thing that opens the
@@ -52,6 +88,51 @@ The definition is registered through `ctx.inject(['uiConversation'], …)`, not
 while this Client module applies, and a registration that silently never happens
 costs every turn panel.
 
+### Saved files in the right Sidebar
+
+Any file opened in the right Sidebar is rendered by the `text` document tab,
+which asks `documentPreviews` which implementation claims the file's suffix. Two
+further registrations, both public extension points of that package:
+
+- `documentPreviews.register` with `extensions: ['drawio', 'drawio.xml']`,
+  `priority: 'extension'` and `loading: 'bytes-complete'` — this claims the
+  suffix, so the file is read once as bytes and handed to the body;
+- `slots.register` on the keyed `sidebar.right.tab.document` under the same id —
+  the body that draws it.
+
+The body rebuilds the fragment the viewer expects —
+`#R` + base64 of `deflateRaw(encodeURIComponent(xml))`, the same representation
+`scripts/render.mjs` writes — and frames `viewer.diagrams.net`. Compression is
+the browser's own `CompressionStream('deflate-raw')`; the file never needs a Host
+round trip, and a multi-page `<mxfile>` keeps every page and page name.
+
+The pane is the sidebar's width, so a dense diagram fits to it and no longer
+reads. A keyed `sidebar.right.tab.document.action` — the same fragment, pointed
+at `app.diagrams.net` — puts **Open in draw.io** in the toolbar before the
+reload control, where the diagram can be zoomed and panned at full window size.
+That is the same destination the card's own *Edit in browser* button opens.
+
+That action is a control, not a caption: the same 28px height, radius and hover
+surface as the row's own icon buttons, so it is a real target and answers the
+pointer, while the accent colour keeps it the one action in a row of muted ones.
+The viewer selector beside it names the **mode** ("图表" / "Diagram"), so
+"draw.io" is not printed twice in one line; the menu it opens then reads
+"图表" and "纯文本", two modes rather than a product and a format.
+
+The viewer's own floating toolbar (zoom, fit, print) works inside the pane. Its
+snapshot button copies to the clipboard and cannot be made to work from here:
+the frame carries `allow="clipboard-write"`, which removes the *permissions
+policy* refusal, but the browser still answers *Write permission denied* for a
+cross-origin document — an embedder can delegate the policy, never grant the
+permission itself. Export through the viewer's print dialog (save as PDF), or
+through **Open in draw.io**, where the editor rather than a frame does the
+export.
+
+The claim is a suffix, not a file type: the viewer menu still lists the plain
+text implementation, so the XML source is one click away and an unrelated file
+merely named `*.drawio` says so — with the same escape hatch named — instead of
+drawing nothing.
+
 ### Only loaded turns have panels
 
 The panel can only describe turns the Client has loaded, and the UI opens a
@@ -74,11 +155,14 @@ in the turns that come into view. The diagram itself is never lost: it is in
 | `package.json` | Bundle manifest: `dsh.bundle.patch` + `dsh.client`, `engines.node` |
 | `cordis.patch.yml` | Two rows: the `dsh-mcp-client` stdio server and this package's Host half |
 | `index.js` | Host half (`apply()` only) — the row exists so the bundle has its own entry |
-| `client.js` | Inline card, turn-tail panel, `drawioTurn` definition, dictionaries |
+| `client.js` | Inline card, turn-tail panel, `drawioTurn` definition, sidebar `.drawio` preview, dictionaries |
 | `runtime/` | Pinned `@drawio/mcp@1.13.1`; the row starts `node` on its stdio entry |
 | `locale/{en,zh}.json` | Plugin Manager title and description |
 | `icon.svg` | Hand-drawn icon |
 | `scripts/` | Dev tools, see below |
+| `LICENSE`, `THIRD-PARTY-NOTICES.md` | This package's MIT license, and draw.io's Apache-2.0 text |
+| `CHANGELOG.md` | Release notes per version |
+| `.github/workflows/ci.yml` | Syntax, manifest, path-leak and tarball checks |
 | `diagrams/` | Output directory for saved diagrams (not part of the package) |
 
 ## Configuration
@@ -88,6 +172,7 @@ Editing `cordis.patch.yml` and recomposing is the whole configuration.
 | Setting | Default | Meaning |
 |---|---|---|
 | `command` | `!!js process.execPath` | The Node already hosting DSH. Do not hardcode an absolute path: it breaks on every nvm switch. |
+| `cwd` | `$DSH_PROFILE_DIR/node_modules/dsh-drawio/runtime` | Where the pinned server lives. Computed from the profile, never from a checkout path; the child's script argument is relative to it. |
 | `env.DRAWIO_BROWSER` | on | `off` returns the link without opening a tab |
 | `env.DRAWIO_BASE_URL` | `https://app.diagrams.net/` | Point at a self-hosted instance |
 | `env.DRAWIO_ICON_SERVICE_URL` | `https://icons.diagrams.net/api/icons` | Brand/concept icons for `search_shapes`; `off` disables |
@@ -99,9 +184,10 @@ Editing `cordis.patch.yml` and recomposing is the whole configuration.
 tokens — but this plugin is used frequently enough that paying a `load_tools`
 round trip every time costs more than the tokens.
 
-`runtime/` is pinned to `@drawio/mcp@1.13.1`. To upgrade: edit
-`runtime/package.json`, `npm install` in `runtime/`, run
-`node scripts/repatch.mjs`, then reconfigure the row so the child restarts.
+`runtime/` is pinned to `@drawio/mcp@1.13.1`, and its `node_modules` is not in
+git: `npm run prepare-runtime` reproduces it from `runtime/package-lock.json` and
+re-applies the patch. To upgrade: edit `runtime/package.json`, run
+`npm run prepare-runtime`, then restart DSH so the child starts the new server.
 
 ## Drawing conventions this repository settled on
 
@@ -124,11 +210,15 @@ looks right and one that has a line through a box.
 
 ## Scripts
 
+Only `prepare-runtime.mjs`, `repatch.mjs` and `validate.mjs` are published; the
+rest are development tools in this repository.
+
 | Script | Purpose |
 |---|---|
 | `render.mjs` | Render a `.drawio` file **or** a draw.io URL to PNG via headless Edge |
 | `theme.mjs` | Re-skin a `.drawio` file with a palette (`dark`, `mono`) without touching geometry |
 | `repatch.mjs` | Re-apply the vendored edits after `npm install`; idempotent |
+| `prepare-runtime.mjs` | `npm ci` in `runtime/` + `repatch.mjs`; the `postinstall` entry point |
 | `validate.mjs` | Check the manifest, locales, patch YAML (including `!!js`) and icon |
 | `probe.mjs` | Handshake the stdio server and list its tools without DSH |
 | `inspect-url.mjs` | Decode a shared draw.io link and print its labels |
@@ -140,9 +230,10 @@ looks right and one that has a line through a box.
 `runtime/node_modules/@drawio/mcp/src/index.js` carries two
 `DSHPATCH(drawio-mcp-dsh)` edits to the text every `open_drawio_*` result ends
 with. Upstream tells the model to hand the user the URL, which repeats a link
-the conversation card already offers; the patch says not to. A `npm install` in
-`runtime/` reverts both — run `node scripts/repatch.mjs` afterwards, then
-restart the child so the server reloads.
+the conversation card already offers; the patch says not to. Any install reverts
+both — `npm run prepare-runtime` re-applies them, and `scripts/repatch.mjs` exits
+non-zero rather than leaving an unpatched server running. Restart DSH afterwards
+so the child reloads.
 
 ## Limitations
 
@@ -154,3 +245,29 @@ restart the child so the server reloads.
 - The page tools accept local paths ending in `.drawio` or `.xml` only.
 - Export to PNG, SVG or PDF is not part of this server. `scripts/render.mjs`
   covers PNG locally; other formats need draw.io Desktop's CLI.
+- The sidebar preview is read-only and needs `viewer.diagrams.net` reachable: the
+  fragment carries the document, but the viewer application itself is that site.
+  A profile without the sidebar document-preview package simply gets no claim,
+  and the file is shown as text.
+
+## Security
+
+- **Diagram content never leaves the machine.** The document travels inside the
+  URL fragment (`#R…`), which the browser decodes locally; the server never sends
+  it anywhere. Only the viewer/editor site and the CDN assets are fetched.
+- **The page tools read and write files the agent names.** `list_pages`,
+  `get_page` and `set_page` accept any path ending in `.drawio` or `.xml`
+  (`runtime/…/pages.js` enforces the suffix, nothing more). They inherit DSH's
+  file policy, so under `read-only` they cannot write; under a permissive preset
+  they can rewrite any matching file the process can reach. Treat a diagram path
+  like any other write the agent proposes.
+- **Writes are atomic and structural.** `set_page` refuses a full `<mxfile>` and
+  refuses content containing `<diagram>`, and it writes through a temp file plus
+  rename, so a failed edit cannot truncate the original.
+- **No browser is opened implicitly.** `DRAWIO_BROWSER=off` is the shipped
+  default; only the card's own button opens the editor.
+
+## License
+
+MIT — see `LICENSE`. The draw.io MCP server it starts is Apache-2.0; see
+`THIRD-PARTY-NOTICES.md`.
