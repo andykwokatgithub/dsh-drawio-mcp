@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `engines.dsh` now also accepts `0.2.2-rc.5`, the published `latest` release, so
+  Plugin Manager no longer refuses the bundle on the stable channel. SemVer only
+  matches a prerelease against a range that carries a prerelease on the same
+  major.minor.patch, so the requirement is
+  `>=0.2.2-rc.5 <0.3.0 || >=0.2.3-alpha.3 <0.3.0`: one clause alone rejects the
+  other channel.
+
 ## 0.3.0 — 2026-12-05
 
 First public release. The package was developed locally as `@local/drawio-mcp`;

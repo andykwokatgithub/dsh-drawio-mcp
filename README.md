@@ -29,9 +29,12 @@ Restart DSH afterwards: the MCP row is composed at boot.
 
 ## Requirements
 
-- **DSH `>=0.2.3-alpha.3 <0.3.0`** — declared as `engines.dsh`, so Plugin Manager
-  refuses a host outside that range. The client half uses `uiConversation`,
-  `locale` and `documentPreviews`.
+- **DSH `>=0.2.2-rc.5 <0.3.0 || >=0.2.3-alpha.3 <0.3.0`** — declared as
+  `engines.dsh`, so Plugin Manager refuses a host outside that range. It spans the
+  published channel (`latest` = 0.2.2-rc.5) and the 0.2.3 alphas; the two clauses
+  are separate because SemVer only lets a prerelease match a range whose
+  comparator carries a prerelease on the same major.minor.patch. The client half
+  uses `uiConversation`, `locale` and `documentPreviews`.
 - **Node ≥ 22.19.0** — the sidebar preview compresses the document with
   `CompressionStream('deflate-raw')` and computes the fragment itself.
 - **Network on first use** — the framed viewer, the ELK bundle, the shape index
