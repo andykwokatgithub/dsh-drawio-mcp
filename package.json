@@ -1,5 +1,5 @@
 {
-  "name": "dsh-drawio",
+  "name": "dsh-drawio-mcp",
   "version": "0.3.0",
   "description": "draw.io diagrams in DSH: the official draw.io MCP server, plus the conversation card, turn panel and sidebar preview that render it.",
   "type": "module",
@@ -17,11 +17,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AndyKwok/dsh-drawio.git"
+    "url": "git+https://github.com/AndyKwok/dsh-drawio-mcp.git"
   },
-  "homepage": "https://github.com/AndyKwok/dsh-drawio#readme",
+  "homepage": "https://github.com/AndyKwok/dsh-drawio-mcp#readme",
   "bugs": {
-    "url": "https://github.com/AndyKwok/dsh-drawio/issues"
+    "url": "https://github.com/AndyKwok/dsh-drawio-mcp/issues"
   },
   "engines": {
     "node": ">=22.19.0",
@@ -47,11 +47,10 @@
     "scripts/prepare-runtime.mjs",
     "scripts/repatch.mjs",
     "scripts/validate.mjs",
-    "runtime/package.json",
-    "runtime/package-lock.json"
+    "runtime"
   ],
   "scripts": {
-    "postinstall": "node scripts/prepare-runtime.mjs",
+    "prepack": "node scripts/prepare-runtime.mjs",
     "prepare-runtime": "node scripts/prepare-runtime.mjs",
     "validate": "node scripts/validate.mjs .",
     "test": "node --check index.js && node --check client.js && node scripts/validate.mjs ."

@@ -45,7 +45,8 @@ const ANSWER_NOTE = (OPEN_BROWSER ? "The user sees the diagram in draw.io" :
 
 let source = readFileSync(target, 'utf8')
 if (source.includes(MARK)) {
-  console.log('already patched:', target)
+  // stderr: `npm pack --json` reserves stdout for its own report.
+  console.error('already patched:', target)
   process.exit(0)
 }
 
@@ -58,4 +59,4 @@ for (const [from, to] of [answerNote, offNote]) {
 }
 
 writeFileSync(target, source)
-console.log('patched:', target)
+  console.error('patched:', target)

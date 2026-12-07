@@ -28,13 +28,30 @@ jobs:
             exit 1
           fi
 
-      - name: The tarball must carry what an install needs
+      # pnpm refuses to install a package whose build scripts were not approved,
+      # and `dsh plugin add` fails outright. Keep the package script-free: the
+      # runtime it starts is bound into the tarball by `prepack` instead.
+      - name: Install must stay free of build scripts
+        run: |
+          node -e "
+            const p = require('./package.json');
+            const blocked = ['preinstall', 'install', 'postinstall'].filter(k => p.scripts?.[k]);
+            if (blocked.length) { console.error('install scripts need pnpm build approval: ' + blocked.join(', ')); process.exit(1) }
+            if (p.scripts?.prepack !== 'node scripts/prepare-runtime.mjs') {
+              console.error('prepack must bind the runtime into the tarball'); process.exit(1)
+            }
+            console.log('no install scripts; prepack present');
+          "
+
+      - name: The tarball must carry the runtime it starts
         run: |
           npm pack --dry-run --json > pack.json
           node -e "
-            const files = JSON.parse(require('fs').readFileSync('pack.json', 'utf8'))[0].files.map(f => f.path);
+            const packed = JSON.parse(require('fs').readFileSync('pack.json', 'utf8'));
+            const files = (Array.isArray(packed) ? packed[0] : Object.values(packed)[0]).files.map(f => f.path);
             const need = ['index.js', 'client.js', 'cordis.patch.yml', 'LICENSE', 'THIRD-PARTY-NOTICES.md',
               'locale/zh.json', 'locale/en.json', 'runtime/package.json', 'runtime/package-lock.json',
+              'runtime/node_modules/@drawio/mcp/src/index.js',
               'scripts/prepare-runtime.mjs', 'scripts/repatch.mjs'];
             const missing = need.filter(f => !files.includes(f));
             if (missing.length) { console.error('missing from tarball: ' + missing.join(', ')); process.exit(1) }

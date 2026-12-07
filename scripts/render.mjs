@@ -68,7 +68,7 @@ if (input.startsWith('http')) {
   viewer = `https://viewer.diagrams.net/?lightbox=1&nav=1&border=0#R${fragment}`
 }
 
-const scratch = join(tmpdir(), `dsh-drawio-${process.pid}.png`)
+  const scratch = join(tmpdir(), `dsh-drawio-mcp-${process.pid}.png`)
 const result = spawnSync(edge, [
   '--headless=new',
   '--disable-gpu',

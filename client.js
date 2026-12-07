@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-drawio',
+  id: 'dsh-drawio-mcp',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     // this id is both its metadata name and the key of its body component, so
     // it is kept in step with the package name. A sidebar tab that was open
     // under the old id is simply reopened once after the rename.
-    const DRAWIO_PREVIEW = 'dsh-drawio/diagram'
+    const DRAWIO_PREVIEW = 'dsh-drawio-mcp/diagram'
     const VIEWER_ORIGIN = 'https://viewer.diagrams.net/'
     const EDITOR_ORIGIN = 'https://app.diagrams.net/'
 

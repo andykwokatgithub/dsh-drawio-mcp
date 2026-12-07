@@ -14,7 +14,8 @@
 ## 0.3.0 — 2026-12-05
 
 First public release. The package was developed locally as `@local/drawio-mcp`;
-0.3.0 is the first version published under the name **`dsh-drawio`**.
+0.3.0 is the first version published under the name **`dsh-drawio-mcp`** — the
+unscoped `dsh-drawio` on npm belongs to another author.
 
 ### Added
 
@@ -30,19 +31,20 @@ First public release. The package was developed locally as `@local/drawio-mcp`;
 
 ### Changed
 
-- Renamed to `dsh-drawio`; the client module id and the sidebar preview id follow
-  the package name. The tool namespace (`mcp__drawio__*`), the locale namespace and
-  the `drawioTurn` projection key are unchanged, so existing sessions keep their
-  panels.
+- Renamed to `dsh-drawio-mcp`; the client module id and the sidebar preview id
+  follow the package name. The tool namespace (`mcp__drawio__*`), the locale
+  namespace and the `drawioTurn` projection key are unchanged, so existing
+  sessions keep their panels.
 - The framed viewer now asks for `border=0`. The editor link carries a 10px page
   margin meant for a browser tab; in a frame that margin is dead space the viewer
   still counts when it fits the page.
 - `cordis.patch.yml` resolves the MCP server from the installed profile
-  (`$DSH_PROFILE_DIR/node_modules/dsh-drawio/runtime`) instead of an absolute
+  (`$DSH_PROFILE_DIR/node_modules/dsh-drawio-mcp/runtime`) instead of an absolute
   checkout path, so the bundle is installable from anywhere.
 - `runtime/node_modules` is no longer assumed to exist: `scripts/prepare-runtime.mjs`
   reproduces it from `runtime/package-lock.json` and re-applies the vendored patch.
-  It runs on `postinstall` and is exposed as `npm run prepare-runtime`.
+  It runs on `prepack`, so the tarball ships the tree, and an install runs no
+  build scripts at all.
 
 ### Fixed
 

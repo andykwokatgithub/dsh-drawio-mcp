@@ -8,22 +8,17 @@ as `mcp__drawio__*` and each result becomes a preview instead of a browser tab.
 
 ```bash
 # into a profile that already runs DSH
-dsh plugin --profile web add dsh-drawio
+dsh plugin --profile web add dsh-drawio-mcp
 ```
 
-Install runs `postinstall` → `scripts/prepare-runtime.mjs`, which fetches the
-pinned `@drawio/mcp@1.13.1` into `runtime/` from its lockfile and re-applies the
-vendored patch. Without that step the tools still exist, but every result repeats
-the editor URL. To redo it by hand:
+The tarball carries the pinned `@drawio/mcp@1.13.1` server it starts, already
+patched, so install runs no build scripts, needs no network and asks pnpm for no
+build approval. `npm pack` binds that copy through `prepack`; to rebuild it after
+editing `runtime/`:
 
 ```bash
 npm run prepare-runtime
 ```
-
-Profiles that install through pnpm with a build-script allowlist (DSH's own
-profiles do) will block that `postinstall`. Either add `dsh-drawio` to
-`allowBuilds` in the profile's `pnpm-workspace.yaml`, or run the command above
-inside the installed package once.
 
 Restart DSH afterwards: the MCP row is composed at boot.
 
@@ -159,7 +154,7 @@ in the turns that come into view. The diagram itself is never lost: it is in
 | `cordis.patch.yml` | Two rows: the `dsh-mcp-client` stdio server and this package's Host half |
 | `index.js` | Host half (`apply()` only) — the row exists so the bundle has its own entry |
 | `client.js` | Inline card, turn-tail panel, `drawioTurn` definition, sidebar `.drawio` preview, dictionaries |
-| `runtime/` | Pinned `@drawio/mcp@1.13.1`; the row starts `node` on its stdio entry |
+| `runtime/` | Pinned `@drawio/mcp@1.13.1`; the row starts `node` on its stdio entry. Packed into the tarball, git-ignored in the repository. |
 | `locale/{en,zh}.json` | Plugin Manager title and description |
 | `icon.svg` | Hand-drawn icon |
 | `scripts/` | Dev tools, see below |
@@ -175,7 +170,7 @@ Editing `cordis.patch.yml` and recomposing is the whole configuration.
 | Setting | Default | Meaning |
 |---|---|---|
 | `command` | `!!js process.execPath` | The Node already hosting DSH. Do not hardcode an absolute path: it breaks on every nvm switch. |
-| `cwd` | `$DSH_PROFILE_DIR/node_modules/dsh-drawio/runtime` | Where the pinned server lives. Computed from the profile, never from a checkout path; the child's script argument is relative to it. |
+| `cwd` | `$DSH_PROFILE_DIR/node_modules/dsh-drawio-mcp/runtime` | Where the pinned server lives. Computed from the profile, never from a checkout path; the child's script argument is relative to it. |
 | `env.DRAWIO_BROWSER` | on | `off` returns the link without opening a tab |
 | `env.DRAWIO_BASE_URL` | `https://app.diagrams.net/` | Point at a self-hosted instance |
 | `env.DRAWIO_ICON_SERVICE_URL` | `https://icons.diagrams.net/api/icons` | Brand/concept icons for `search_shapes`; `off` disables |
@@ -187,10 +182,12 @@ Editing `cordis.patch.yml` and recomposing is the whole configuration.
 tokens — but this plugin is used frequently enough that paying a `load_tools`
 round trip every time costs more than the tokens.
 
-`runtime/` is pinned to `@drawio/mcp@1.13.1`, and its `node_modules` is not in
-git: `npm run prepare-runtime` reproduces it from `runtime/package-lock.json` and
-re-applies the patch. To upgrade: edit `runtime/package.json`, run
-`npm run prepare-runtime`, then restart DSH so the child starts the new server.
+`runtime/` is pinned to `@drawio/mcp@1.13.1`. Its `node_modules` is not in git —
+`npm run prepare-runtime` reproduces it from `runtime/package-lock.json` and
+re-applies the patch — but `prepack` runs the same script, so the published
+tarball ships the tree and an install never downloads it. To upgrade: edit
+`runtime/package.json`, run `npm run prepare-runtime`, then restart DSH so the
+child starts the new server.
 
 ## Drawing conventions this repository settled on
 
@@ -221,7 +218,7 @@ rest are development tools in this repository.
 | `render.mjs` | Render a `.drawio` file **or** a draw.io URL to PNG via headless Edge |
 | `theme.mjs` | Re-skin a `.drawio` file with a palette (`dark`, `mono`) without touching geometry |
 | `repatch.mjs` | Re-apply the vendored edits after `npm install`; idempotent |
-| `prepare-runtime.mjs` | `npm ci` in `runtime/` + `repatch.mjs`; the `postinstall` entry point |
+| `prepare-runtime.mjs` | `npm ci` in `runtime/` + `repatch.mjs`; the `prepack` entry point |
 | `validate.mjs` | Check the manifest, locales, patch YAML (including `!!js`) and icon |
 | `probe.mjs` | Handshake the stdio server and list its tools without DSH |
 | `inspect-url.mjs` | Decode a shared draw.io link and print its labels |

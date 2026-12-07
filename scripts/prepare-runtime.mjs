@@ -30,12 +30,16 @@ if (!existsSync(join(runtime, 'package-lock.json'))) {
   process.exit(1)
 }
 
+// stdout stays clean: `npm pack --json` (and the CI check that parses it) owns
+// that stream, so the child's output goes to stderr instead.
+const childIo = ['ignore', process.stderr, process.stderr]
+
 const install = win
   ? spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', 'npm', ...npmArgs], {
       cwd: runtime,
-      stdio: 'inherit',
+      stdio: childIo,
     })
-  : spawnSync('npm', npmArgs, { cwd: runtime, stdio: 'inherit' })
+  : spawnSync('npm', npmArgs, { cwd: runtime, stdio: childIo })
 if (install.status !== 0) {
   console.error('prepare-runtime: npm ci failed in runtime/')
   process.exit(install.status ?? 1)
@@ -43,7 +47,7 @@ if (install.status !== 0) {
 
 const patch = spawnSync(process.execPath, [join(root, 'scripts', 'repatch.mjs')], {
   cwd: root,
-  stdio: 'inherit',
+  stdio: childIo,
 })
 if (patch.status !== 0) {
   console.error('prepare-runtime: repatch failed; the server would run unpatched')
@@ -54,4 +58,5 @@ if (!existsSync(entry)) {
   console.error(`prepare-runtime: ${entry} is missing after the install`)
   process.exit(1)
 }
-console.log('prepare-runtime: @drawio/mcp installed and patched')
+// stderr: `npm pack --json` reserves stdout for its own report.
+console.error('prepare-runtime: @drawio/mcp installed and patched')
