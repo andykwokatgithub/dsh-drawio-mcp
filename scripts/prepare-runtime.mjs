@@ -18,7 +18,11 @@ import { fileURLToPath } from 'node:url'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const runtime = join(root, 'runtime')
 const entry = join(runtime, 'node_modules', '@drawio', 'mcp', 'src', 'index.js')
-const npmArgs = ['ci', '--omit=dev', '--no-audit', '--no-fund']
+// The lockfile pins tarballs on registry.npmjs.org. Asking npm for that same
+// registry keeps the lockfile's URLs from counting as "remote" fetches — npm 12
+// refuses those by default, and a contributor whose own default registry is a
+// mirror would otherwise hit that refusal during `npm pack`.
+const npmArgs = ['ci', '--omit=dev', '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org']
 
 // npm is a .cmd shim on Windows, which can only be reached through cmd.exe. Going
 // through the shell with an argument list is deprecated (it concatenates without
