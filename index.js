@@ -8,12 +8,12 @@
  * `cordis.patch.yml` cannot work this out for itself. A `!!js` expression there
  * sees the profile directory and the plugin context, never the installed package:
  * a profile mounts a bundle under the name it was installed with, which is the
- * `dsh-drawio` link here, the package name from the registry, and a different
- * name again for a scoped publish. Deriving a path from any of those breaks the
- * moment they disagree — and on Windows a missing `cwd` is reported by
- * `child_process.spawn` as `ENOENT` against `node.exe`, so the failure reads as a
- * missing Node install rather than a missing directory. This module is the only
- * code that knows its own location, so `import.meta.url` is what answers.
+ * local link here, the package name from the registry, and a different name again
+ * for a scoped publish. Deriving a path from any of those breaks the moment they
+ * disagree — and on Windows a missing `cwd` is reported by `child_process.spawn`
+ * as `ENOENT` against `node.exe`, so the failure reads as a missing Node install
+ * rather than a missing directory. This module is the only code that knows its
+ * own location, so `import.meta.url` is what answers.
  */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'

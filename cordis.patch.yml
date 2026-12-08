@@ -4,9 +4,9 @@
       # `cwd` is published by this bundle's Host half (index.js), which is the
       # only code that knows where its own package is installed. Injecting the
       # value orders this row after it exists. Never derive the path from a
-      # package name: the profile mounts the bundle under its install name
-      # (`dsh-drawio` for a local link, the package name from the registry), and
-      # a missing `cwd` makes `spawn` report `ENOENT` against `node.exe`.
+      # package name: the profile mounts the bundle under its install name (a
+      # local link, the registry name, a scoped publish), and a missing `cwd`
+      # makes `spawn` report `ENOENT` against `node.exe`.
       inject: [drawioRuntimeDir]
       config:
         serverName: drawio
