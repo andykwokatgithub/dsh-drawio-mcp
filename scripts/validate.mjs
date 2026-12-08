@@ -1,5 +1,5 @@
 // Validates the bundle manifest, locale files, and patch YAML before install.
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 const root = process.argv[2]
@@ -34,6 +34,52 @@ if (untranslated.length > 0) {
   process.exitCode = 1
 } else {
   console.log(`locale parity: en and zh carry the same ${keys.size} meta keys`)
+}
+
+// A declared detail document must exist and must be exactly one image line, or
+// Plugin Manager shows a broken detail page instead of falling back to the README.
+const illustrations = new Set()
+for (const { file, meta } of locales) {
+  if (meta.detail === undefined) continue
+  const document = `${root}/${meta.detail}`
+  if (!existsSync(document)) {
+    console.error(`${file}: meta.detail names a missing document: ${meta.detail}`)
+    process.exitCode = 1
+    continue
+  }
+  const image = /^!\[[^\]]*\]\(([^)\s]+)\)$/.exec(readFileSync(document, 'utf8').trim())
+  if (image === null) {
+    console.error(`${file}: ${meta.detail} must hold exactly one image line`)
+    process.exitCode = 1
+    continue
+  }
+  const beside = `${meta.detail.slice(0, meta.detail.lastIndexOf('/') + 1)}${image[1]}`
+  if (!existsSync(`${root}/${beside}`)) {
+    console.error(`${file}: ${meta.detail} references a missing image: ${image[1]}`)
+    process.exitCode = 1
+    continue
+  }
+  illustrations.add(beside)
+  console.log(`${file}: detail ${meta.detail} -> ${image[1]}`)
+}
+
+// The detail illustration is a single self-contained 640x300 vector: no text to
+// translate, no script, and nothing fetched from the network.
+for (const file of illustrations) {
+  const svg = readFileSync(`${root}/${file}`, 'utf8')
+  const problems = []
+  if (!/viewBox="0 0 640 300"/.test(svg)) problems.push('viewBox must be "0 0 640 300"')
+  if (!/width="640"/.test(svg) || !/height="300"/.test(svg)) problems.push('width/height must be 640x300')
+  if (/<script/i.test(svg)) problems.push('must not contain script')
+  if (/<text/i.test(svg)) problems.push('must not contain text')
+  if (/(?:href|src)="(?:https?:)?\/\//i.test(svg)) problems.push('must not reference a remote asset')
+  if (Buffer.byteLength(svg) > 1024 * 1024) problems.push('must stay under 1 MiB')
+  if (problems.length > 0) {
+    console.error(`${file}: ${problems.join('; ')}`)
+    process.exitCode = 1
+  } else {
+    console.log(`${file}: illustration ok (640x300, no text, no remote reference)`)
+  }
 }
 
 const yaml = loadYaml()

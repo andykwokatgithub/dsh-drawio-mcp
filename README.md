@@ -219,10 +219,12 @@ long as the session exists.
 | `client.js` | Inline card, turn-tail panel, `drawioTurn` definition, sidebar `.drawio` preview, dictionaries |
 | `runtime/` | Pinned `@drawio/mcp@1.13.1`; the row starts `node` on its stdio entry. Packed into the tarball, git-ignored in the repository. |
 | `locale/{en,zh}.json` | Plugin Manager title and description |
+| `docs/` | Plugin-detail document and its illustration, one per locale |
 | `icon.svg` | Hand-drawn icon |
 | `scripts/` | Dev tools, see below |
 | `LICENSE`, `THIRD-PARTY-NOTICES.md` | This package's MIT license, and draw.io's Apache-2.0 text |
 | `CHANGELOG.md` | Release notes per version |
+| `README.md`, `README.zh-CN.md` | This document, in English and Simplified Chinese |
 | `.github/workflows/` | `ci.yml` (validation) and `release.yml` (publish on a GitHub Release) |
 | `diagrams/` | Output directory for saved diagrams (not part of the package) |
 

@@ -196,10 +196,12 @@ viewer 自带的浮动工具栏（缩放、自适应、打印）在面板里可�
 | `client.js` | 内联卡片、轮末面板、`drawioTurn` 定义、侧栏 `.drawio` 预览、词典 |
 | `runtime/` | pinned 的 `@drawio/mcp@1.13.1`；该行以 `node` 启动它的 stdio 入口。打进 npm 包，在仓库里被 git 忽略。 |
 | `locale/{en,zh}.json` | Plugin Manager 的标题与描述 |
+| `docs/` | 插件详情页文档与配图，每种语言一份 |
 | `icon.svg` | 手绘图标 |
 | `scripts/` | 开发工具，见下 |
 | `LICENSE`、`THIRD-PARTY-NOTICES.md` | 本包的 MIT 许可证，以及 draw.io 的 Apache-2.0 全文 |
 | `CHANGELOG.md` | 每个版本的发布说明 |
+| `README.md`、`README.zh-CN.md` | 本文档的英文版与简体中文版 |
 | `.github/workflows/` | `ci.yml`（校验）与 `release.yml`（在 GitHub Release 时发布） |
 | `diagrams/` | 保存图表的输出目录（不属于发布包） |
 

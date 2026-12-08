@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="A diagram card in the conversation, a turn-tail panel and a sidebar preview">
+  <title>A diagram card in the conversation, a turn-tail panel and a sidebar preview</title>
+
+  <!-- conversation column -->
+  <rect x="24" y="28" width="296" height="244" rx="14" fill="none" stroke="#9aa0a6" stroke-width="1.5"/>
+  <rect x="44" y="48" width="120" height="18" rx="9" fill="#e8eaed"/>
+  <rect x="44" y="74" width="170" height="18" rx="9" fill="#e8eaed"/>
+
+  <!-- tool card holding a small diagram -->
+  <rect x="44" y="104" width="256" height="118" rx="10" fill="#ffffff" stroke="#d0d4d9" stroke-width="1.5"/>
+  <rect x="64" y="124" width="62" height="26" rx="4" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+  <rect x="64" y="170" width="62" height="26" rx="4" fill="#d5e8d4" stroke="#82b366" stroke-width="1.5"/>
+  <rect x="196" y="147" width="72" height="26" rx="4" fill="#ffe6cc" stroke="#d79b00" stroke-width="1.5"/>
+  <path d="M126 137 H186 M126 183 H186 M186 137 V183 M186 160 H190" stroke="#8a8f94" stroke-width="1.5" fill="none"/>
+  <path d="M190 155 l8 5 -8 5 z" fill="#8a8f94"/>
+
+  <!-- turn-tail panel -->
+  <rect x="44" y="232" width="256" height="28" rx="8" fill="#f1f3f4" stroke="#d0d4d9" stroke-width="1.5"/>
+  <rect x="56" y="242" width="8" height="8" rx="1.5" fill="#6c8ebf"/>
+  <rect x="70" y="242" width="70" height="8" rx="2" fill="#dadce0"/>
+  <path d="M276 240 l6 6 -6 6" stroke="#9aa0a6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- sidebar column -->
+  <rect x="340" y="28" width="276" height="244" rx="14" fill="none" stroke="#9aa0a6" stroke-width="1.5"/>
+  <circle cx="356" cy="46" r="3" fill="#bdc1c6"/>
+  <circle cx="366" cy="46" r="3" fill="#bdc1c6"/>
+  <circle cx="376" cy="46" r="3" fill="#bdc1c6"/>
+
+  <!-- preview pane drawing a small tree -->
+  <rect x="356" y="60" width="196" height="150" rx="8" fill="#ffffff" stroke="#d0d4d9" stroke-width="1.5"/>
+  <rect x="430" y="74" width="48" height="22" rx="4" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+  <rect x="392" y="118" width="48" height="22" rx="4" fill="#d5e8d4" stroke="#82b366" stroke-width="1.5"/>
+  <rect x="468" y="118" width="48" height="22" rx="4" fill="#e1d5e7" stroke="#9673a6" stroke-width="1.5"/>
+  <rect x="392" y="166" width="56" height="22" rx="4" fill="#ffe6cc" stroke="#d79b00" stroke-width="1.5"/>
+  <path d="M454 96 V105 M416 105 H492 M416 105 V118 M492 105 V118" stroke="#8a8f94" stroke-width="1.5" fill="none"/>
+  <path d="M416 140 V158 H420 V166" stroke="#8a8f94" stroke-width="1.5" fill="none"/>
+
+  <!-- open-in-draw.io action -->
+  <rect x="356" y="222" width="126" height="26" rx="13" fill="#d79b00"/>
+  <path d="M373 235 h10 v10" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M383 235 l-10 10" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <rect x="396" y="234" width="52" height="6" rx="3" fill="#ffffff" opacity="0.9"/>
+</svg>

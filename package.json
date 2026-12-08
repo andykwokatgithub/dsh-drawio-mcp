@@ -49,6 +49,7 @@
     "THIRD-PARTY-NOTICES.md",
     "locale/*.json",
     "icon.svg",
+    "docs",
     "scripts/prepare-runtime.mjs",
     "scripts/repatch.mjs",
     "scripts/validate.mjs",
@@ -75,4 +76,3 @@
     }
   }
 }
-

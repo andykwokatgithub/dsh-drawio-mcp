@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A plugin-detail page: `docs/DETAIL.md` and `docs/DETAIL.zh.md` each reference
+  one text-free 640×300 illustration, declared through `meta.detail` in both
+  locales, so Plugin Manager shows a feature image instead of falling back to
+  the README.
+
+### Changed
+
+- `scripts/validate.mjs` checks the declared detail documents: the file exists,
+  holds exactly one image line, the image exists beside it, and the illustration
+  declares no `<script>`, no `<text>` and no remote reference.
+
 ## 0.3.1 — 2026-12-08
 
 ### Added

@@ -51,6 +51,7 @@ jobs:
             const files = (Array.isArray(packed) ? packed[0] : Object.values(packed)[0]).files.map(f => f.path);
             const need = ['index.js', 'client.js', 'cordis.patch.yml', 'LICENSE', 'THIRD-PARTY-NOTICES.md',
               'locale/zh.json', 'locale/en.json', 'runtime/package.json', 'runtime/package-lock.json',
+              'docs/DETAIL.md', 'docs/DETAIL.zh.md', 'docs/preview.svg',
               'runtime/node_modules/@drawio/mcp/src/index.js',
               'scripts/prepare-runtime.mjs', 'scripts/repatch.mjs'];
             const missing = need.filter(f => !files.includes(f));

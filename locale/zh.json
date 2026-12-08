@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "draw.io 图表",
+    "detail": "docs/DETAIL.zh.md",
     "description": "接入 draw.io 官方 MCP 工具服务器，让 agent 画流程图、架构图、时序图、Mermaid 图和 CSV 图。图直接在对话里以只读预览显示（可缩放、翻页），每轮结束后在对话尾部再挂一条可折叠的预览；只有点“在浏览器中编辑”才会打开 draw.io 编辑器，默认不弹浏览器。出图用 mcp__drawio__open_drawio_xml、open_drawio_mermaid、open_drawio_csv；search_shapes 可在约一万个图标里查样式（AWS、Azure、GCP、Cisco、Kubernetes、BPMN），get_drawio_reference 取回 XML 或 Mermaid 的写作参考，list_pages、get_page、set_page 按页读写本地 .drawio 文件。图内容只走 URL fragment，不会上传。关掉本插件即移除这八个工具。"
   }
 }

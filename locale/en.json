@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "draw.io diagrams",
+    "detail": "docs/DETAIL.md",
     "description": "Connects the official draw.io MCP tool server, so the agent can draw flowcharts, architecture diagrams, sequence diagrams, Mermaid and CSV diagrams. Each diagram appears in the conversation as a read-only preview (zoom and page navigation), and the finished turn carries a collapsible copy at its tail; a draw.io editor tab opens only when you press Edit in browser, never on its own. The drawing tools are mcp__drawio__open_drawio_xml, open_drawio_mermaid and open_drawio_csv; mcp__drawio__search_shapes finds styles for around ten thousand icons (AWS, Azure, GCP, Cisco, Kubernetes, BPMN), get_drawio_reference returns the XML or Mermaid authoring reference, and list_pages, get_page and set_page read and rewrite one page of a local .drawio file. Diagram content travels inside the URL fragment only, so it is never uploaded. Turn this plugin off to remove all eight tools."
   }
 }
