@@ -1,0 +1,63 @@
+name: release
+
+# Publishing is a consequence of publishing a GitHub Release, so the tag, the
+# changelog and the tarball on npm cannot drift apart. `workflow_dispatch` is the
+# repair path for a release whose publish job failed.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to publish, for example v0.3.0
+        required: true
+
+permissions:
+  contents: read
+  id-token: write # npm provenance attestation
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history: the provenance attestation is bound to the commit.
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: The release tag must name the manifest version
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          MANIFEST="v$(node -p "require('./package.json').version")"
+          echo "tag=$TAG manifest=$MANIFEST"
+          if [ "$TAG" != "$MANIFEST" ]; then
+            echo "::error::release tag $TAG does not match package.json ($MANIFEST). Tag the commit that carries the version."
+            exit 1
+          fi
+
+      - name: Test
+        run: npm test
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          # A release ticked "pre-release" must not move `latest`.
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          ARGS="--provenance --access public"
+          if [ "$PRERELEASE" = "true" ]; then
+            ARGS="$ARGS --tag next"
+          fi
+          echo "npm publish $ARGS"
+          npm publish $ARGS

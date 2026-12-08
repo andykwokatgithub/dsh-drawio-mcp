@@ -250,6 +250,27 @@ so the child reloads.
   A profile without the sidebar document-preview package simply gets no claim,
   and the file is shown as text.
 
+## Releasing
+
+Publishing is driven by a GitHub Release, so the tag, the changelog and the
+published tarball cannot drift apart:
+
+1. Bump `version` in `package.json` and move the changelog's `## Unreleased`
+   entries into the matching `## <version>` section.
+2. `git commit`, then tag exactly `v<version>` and push both.
+3. Draft a GitHub Release on that tag and publish it.
+
+`.github/workflows/release.yml` then checks that the release tag equals the
+manifest version, runs `npm publish` against the public registry, and attaches
+an npm provenance attestation. A release marked **pre-release** publishes under
+the `next` dist-tag instead of `latest`.
+
+The npm token used by the workflow lives in the repository secret `NPM_TOKEN`; the
+package's `publishConfig` pins `registry.npmjs.org` so a contributor whose local
+`registry` is a mirror still publishes to the right place. Never run
+`npm publish` from a checkout that still has uncommitted changes — `prepack` binds
+the runtime into the tarball, but the attestation points at the pushed commit.
+
 ## Security
 
 - **Diagram content never leaves the machine.** The document travels inside the

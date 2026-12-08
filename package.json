@@ -17,11 +17,15 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AndyKwok/dsh-drawio-mcp.git"
+    "url": "git+https://github.com/andykwokatgithub/dsh-drawio-mcp.git"
   },
-  "homepage": "https://github.com/AndyKwok/dsh-drawio-mcp#readme",
+  "homepage": "https://github.com/andykwokatgithub/dsh-drawio-mcp#readme",
   "bugs": {
-    "url": "https://github.com/AndyKwok/dsh-drawio-mcp/issues"
+    "url": "https://github.com/andykwokatgithub/dsh-drawio-mcp/issues"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
   },
   "engines": {
     "node": ">=22.19.0",
