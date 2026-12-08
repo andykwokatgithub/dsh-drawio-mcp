@@ -15,9 +15,25 @@ function loadYaml() {
 const pkg = JSON.parse(readFileSync(`${root}/package.json`, 'utf8'))
 console.log('manifest name:', pkg.name, '| patch:', pkg.dsh?.bundle?.patch)
 
-for (const f of ['locale/en.json', 'locale/zh.json']) {
-  const meta = JSON.parse(readFileSync(`${root}/${f}`, 'utf8')).meta
+const locales = ['locale/en.json', 'locale/zh.json'].map(f => ({
+  file: f,
+  meta: JSON.parse(readFileSync(`${root}/${f}`, 'utf8')).meta,
+}))
+for (const { file: f, meta } of locales) {
   console.log(`${f}: title="${meta.title}" desc=${meta.description.length} chars detail=${meta.detail ?? '(none)'}`)
+}
+
+// Every locale must carry the same keys, and none may be empty: Plugin Manager
+// shows one of these strings, and a half-translated locale falls back silently.
+const keys = new Set(locales.flatMap(({ meta }) => Object.keys(meta)))
+const untranslated = [...keys].filter((key) =>
+  locales.some(({ meta }) => typeof meta[key] !== 'string' || meta[key].trim() === ''),
+)
+if (untranslated.length > 0) {
+  console.error(`locale parity: missing or empty in some language: ${untranslated.join(', ')}`)
+  process.exitCode = 1
+} else {
+  console.log(`locale parity: en and zh carry the same ${keys.size} meta keys`)
 }
 
 const yaml = loadYaml()

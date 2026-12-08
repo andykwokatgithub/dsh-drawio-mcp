@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A Simplified Chinese README (`README.zh-CN.md`) with a language switch at the
+  top of both files, so the plugin reads natively for the audience it is mostly
+  used by as well as for English speakers.
+
+### Changed
+
+- The client's fallback dictionary now follows the browser's language instead of
+  always answering in Chinese: without the locale service, a Chinese browser gets
+  Chinese and every other browser gets English.
+- `scripts/validate.mjs` fails when `locale/en.json` and `locale/zh.json` do not
+  carry the same keys with non-empty strings, so a half-translated locale cannot
+  ship silently.
+
 ## 0.3.0 — 2026-12-08
 
 First public release. The package was developed locally as `@local/drawio-mcp`;

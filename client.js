@@ -75,8 +75,17 @@ window.__ModuleLoader__.load({
         },
       },
     }
-    const FALLBACK = DICTIONARY.zh.card
-    const FALLBACK_PREVIEW = DICTIONARY.zh.preview
+    // When the Client has no locale service (a profile without the locale
+    // package), the browser's own preference is the only signal left. English is
+    // the neutral default; a Chinese browser gets Chinese.
+    const prefersChinese =
+      typeof navigator !== 'undefined' &&
+      (Array.isArray(navigator.languages) ? navigator.languages : [navigator.language]).some(
+        language => typeof language === 'string' && language.toLowerCase().startsWith('zh'),
+      )
+    const FALLBACK_LANGUAGE = prefersChinese ? DICTIONARY.zh : DICTIONARY.en
+    const FALLBACK = FALLBACK_LANGUAGE.card
+    const FALLBACK_PREVIEW = FALLBACK_LANGUAGE.preview
 
     /** One localized string, or the dictionary's own text when nothing answers. */
     function stringOf(t, key, fallback) {

@@ -1,5 +1,7 @@
 # draw.io diagrams for DeepSeek Harness
 
+**English** · [简体中文](README.zh-CN.md)
+
 [![npm version](https://img.shields.io/npm/v/dsh-drawio-mcp.svg)](https://www.npmjs.com/package/dsh-drawio-mcp)
 [![CI](https://github.com/andykwokatgithub/dsh-drawio-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/andykwokatgithub/dsh-drawio-mcp/actions/workflows/ci.yml)
 [![license](https://img.shields.io/npm/l/dsh-drawio-mcp.svg)](LICENSE)
