@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 — 2026-12-08
 
 ### Added
 
@@ -8,12 +8,17 @@
   one text-free 640×300 illustration, declared through `meta.detail` in both
   locales, so Plugin Manager shows a feature image instead of falling back to
   the README.
+- `SECURITY.md` and `CONTRIBUTING.md`: a private reporting path, and the
+  development setup, CI rules and pull-request conventions, linked from both
+  READMEs.
 
 ### Changed
 
 - `scripts/validate.mjs` checks the declared detail documents: the file exists,
   holds exactly one image line, the image exists beside it, and the illustration
   declares no `<script>`, no `<text>` and no remote reference.
+- CI validates on the manifest's floor Node version (`22.19.0`) as well as on the
+  latest `22.x`, so `engines.node` cannot drift away from what is tested.
 
 ## 0.3.1 — 2026-12-08
 

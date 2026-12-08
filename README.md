@@ -306,6 +306,9 @@ MCP row free of absolute paths — CI greps for them — and a change to `client
 should be tried against a live DSH, because the client half only exists inside the
 Web UI.
 
+The development setup, the rules CI enforces and the pull-request conventions live
+in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ### Releasing
 
 Publishing is driven by a GitHub Release, so the tag, the changelog and the
@@ -346,6 +349,9 @@ network once; the published tarball needs none.
   rename, so a failed edit cannot truncate the original.
 - **No browser is opened implicitly.** `DRAWIO_BROWSER=off` is the shipped default;
   only the card's own button opens the editor.
+
+Report a vulnerability privately — see [`SECURITY.md`](SECURITY.md). Please do not
+open a public issue for one.
 
 ## License
 

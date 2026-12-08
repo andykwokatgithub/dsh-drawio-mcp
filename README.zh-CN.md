@@ -273,6 +273,8 @@ npm test                  # 语法 + 清单、locale、patch、图标校验
 路径——CI 会 grep；改 `client.js` 应该在活的 DSH 里试，因为客户端半边只存在于 Web
 UI 之中。
 
+开发环境搭建、CI 强制的规则和 PR 约定见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+
 ### 发版
 
 发布由 GitHub Release 驱动，所以 tag、变更日志和 npm 上的 tarball 不会各说各话：
@@ -306,6 +308,8 @@ commit。
   的内容，并通过临时文件加 rename 写入，所以失败的编辑不会截断原文件。
 - **不会隐式打开浏览器。** 出厂默认 `DRAWIO_BROWSER=off`；只有卡片上的按钮会打开
   编辑器。
+
+漏洞请私下报告——见 [`SECURITY.md`](SECURITY.md)，不要为它开公开 issue。
 
 ## 许可证
 
