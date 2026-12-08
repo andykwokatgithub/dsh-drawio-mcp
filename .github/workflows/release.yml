@@ -2,7 +2,8 @@ name: release
 
 # Publishing is a consequence of publishing a GitHub Release, so the tag, the
 # changelog and the tarball on npm cannot drift apart. `workflow_dispatch` is the
-# repair path for a release whose publish job failed.
+# repair path for a release whose publish job failed; `dry_run` rehearses the
+# whole job — packaging, authentication, provenance — without publishing.
 on:
   release:
     types: [published]
@@ -11,6 +12,10 @@ on:
       tag:
         description: Existing tag to publish, for example v0.3.0
         required: true
+      dry_run:
+        description: Package and authenticate, but publish nothing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,12 +28,29 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Named so a future Trusted Publishing binding can be scoped to it, and so
+    # required reviewers can be added without editing this file.
+    environment: npm
     steps:
       - uses: actions/checkout@v4
         with:
           # Full history: the provenance attestation is bound to the commit.
           fetch-depth: 0
-          ref: ${{ inputs.tag || github.ref }}
+          fetch-tags: true
+
+      - name: Check out the release tag
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [ -z "$TAG" ]; then
+            echo "::error::no tag to publish; pass one with workflow_dispatch"
+            exit 1
+          fi
+          if ! git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
+            echo "::error::tag $TAG does not exist in this repository. Push the tag first; the release must point at a commit."
+            exit 1
+          fi
+          git checkout --force "refs/tags/$TAG"
 
       - uses: actions/setup-node@v4
         with:
@@ -54,10 +76,16 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           # A release ticked "pre-release" must not move `latest`.
           PRERELEASE: ${{ github.event.release.prerelease }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           ARGS="--provenance --access public"
           if [ "$PRERELEASE" = "true" ]; then
             ARGS="$ARGS --tag next"
           fi
-          echo "npm publish $ARGS"
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::notice::dry run: npm publish $ARGS --dry-run"
+            npm publish $ARGS --dry-run
+            exit 0
+          fi
+          echo "publishing: npm publish $ARGS"
           npm publish $ARGS

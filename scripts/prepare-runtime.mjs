@@ -34,12 +34,21 @@ if (!existsSync(join(runtime, 'package-lock.json'))) {
 // that stream, so the child's output goes to stderr instead.
 const childIo = ['ignore', process.stderr, process.stderr]
 
+// npm exports its own config to lifecycle scripts as `npm_config_*`, so a
+// `npm pack --dry-run` runs prepack with `npm_config_dry_run=true`. Inheriting
+// that would turn the install below into a no-op and publish a tarball whose
+// runtime directory is missing the server. Drop the flags that silence work.
+const childEnv = { ...process.env }
+delete childEnv.npm_config_dry_run
+delete childEnv.npm_config_json
+
 const install = win
   ? spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', 'npm', ...npmArgs], {
       cwd: runtime,
       stdio: childIo,
+      env: childEnv,
     })
-  : spawnSync('npm', npmArgs, { cwd: runtime, stdio: childIo })
+  : spawnSync('npm', npmArgs, { cwd: runtime, stdio: childIo, env: childEnv })
 if (install.status !== 0) {
   console.error('prepare-runtime: npm ci failed in runtime/')
   process.exit(install.status ?? 1)
@@ -48,6 +57,7 @@ if (install.status !== 0) {
 const patch = spawnSync(process.execPath, [join(root, 'scripts', 'repatch.mjs')], {
   cwd: root,
   stdio: childIo,
+  env: childEnv,
 })
 if (patch.status !== 0) {
   console.error('prepare-runtime: repatch failed; the server would run unpatched')
