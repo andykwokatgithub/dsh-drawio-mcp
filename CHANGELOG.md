@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 — 2026-12-08
 
 ### Added
 
@@ -10,6 +10,9 @@
 
 ### Changed
 
+- The README was rewritten around what a reader looks for: badges, install from
+  the registry and from a checkout, a quick-start example, a troubleshooting
+  table, and the internals grouped under one heading.
 - The client's fallback dictionary now follows the browser's language instead of
   always answering in Chinese: without the locale service, a Chinese browser gets
   Chinese and every other browser gets English.
