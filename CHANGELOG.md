@@ -11,6 +11,22 @@
   `>=0.2.2-rc.5 <0.3.0 || >=0.2.3-alpha.3 <0.3.0`: one clause alone rejects the
   other channel.
 
+### Fixed
+
+- The MCP row started the server from a `cwd` built out of the package **name**
+  (`node_modules/dsh-drawio-mcp/runtime`). A profile mounts a bundle under the
+  name it was installed with — the `dsh-drawio` link here — so once the package
+  was renamed the two disagreed, the directory did not exist, and
+  `child_process.spawn` reported the missing directory as
+  `spawn C:\...\node.exe ENOENT`; the row never activated and the log read as a
+  broken Node install. The location now comes from the Host half's own
+  `import.meta.url` and reaches the row as the `drawioRuntimeDir` service, so no
+  package name and no profile layout is involved: an alias, a link, the
+  published name and a future scoped publish all resolve. A missing runtime
+  fails with the expected entry path and the command that rebuilds it, and
+  `scripts/validate.mjs` now rejects any `cwd`/`args` that spells the package
+  name again.
+
 ## 0.3.0 — 2026-12-05
 
 First public release. The package was developed locally as `@local/drawio-mcp`;

@@ -152,7 +152,7 @@ in the turns that come into view. The diagram itself is never lost: it is in
 |---|---|
 | `package.json` | Bundle manifest: `dsh.bundle.patch` + `dsh.client`, `engines.node` |
 | `cordis.patch.yml` | Two rows: the `dsh-mcp-client` stdio server and this package's Host half |
-| `index.js` | Host half (`apply()` only) — the row exists so the bundle has its own entry |
+| `index.js` | Host half — publishes the vendored runtime's location to the MCP row, and refuses to start when that runtime is missing |
 | `client.js` | Inline card, turn-tail panel, `drawioTurn` definition, sidebar `.drawio` preview, dictionaries |
 | `runtime/` | Pinned `@drawio/mcp@1.13.1`; the row starts `node` on its stdio entry. Packed into the tarball, git-ignored in the repository. |
 | `locale/{en,zh}.json` | Plugin Manager title and description |
@@ -170,7 +170,7 @@ Editing `cordis.patch.yml` and recomposing is the whole configuration.
 | Setting | Default | Meaning |
 |---|---|---|
 | `command` | `!!js process.execPath` | The Node already hosting DSH. Do not hardcode an absolute path: it breaks on every nvm switch. |
-| `cwd` | `$DSH_PROFILE_DIR/node_modules/dsh-drawio-mcp/runtime` | Where the pinned server lives. Computed from the profile, never from a checkout path; the child's script argument is relative to it. |
+| `cwd` | `!!js ctx.get('drawioRuntimeDir')` | Where the pinned server lives, published by this bundle's Host half from its own `import.meta.url` (see `index.js`). It is never derived from a package name or from the profile's layout, because a profile mounts the bundle under its install name — `dsh-drawio` for a local link, the package name from the registry — and the two disagree after any rename. The child's script argument is relative to it. |
 | `env.DRAWIO_BROWSER` | on | `off` returns the link without opening a tab |
 | `env.DRAWIO_BASE_URL` | `https://app.diagrams.net/` | Point at a self-hosted instance |
 | `env.DRAWIO_ICON_SERVICE_URL` | `https://icons.diagrams.net/api/icons` | Brand/concept icons for `search_shapes`; `off` disables |

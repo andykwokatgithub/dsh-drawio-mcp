@@ -1,6 +1,13 @@
 - insert:
     - id: drawio-mcp
       name: '@deepseek-ai/dsh-mcp-client'
+      # `cwd` is published by this bundle's Host half (index.js), which is the
+      # only code that knows where its own package is installed. Injecting the
+      # value orders this row after it exists. Never derive the path from a
+      # package name: the profile mounts the bundle under its install name
+      # (`dsh-drawio` for a local link, the package name from the registry), and
+      # a missing `cwd` makes `spawn` report `ENOENT` against `node.exe`.
+      inject: [drawioRuntimeDir]
       config:
         serverName: drawio
         transport: stdio
@@ -11,13 +18,7 @@
         # directory, so no checkout path is baked into this file.
         args:
           - node_modules/@drawio/mcp/src/index.js
-        # The vendored runtime lives inside this package, and the package is
-        # installed into the profile that mounts it. `baseUrl` is the profile
-        # directory the Host sets before it evaluates config expressions, so this
-        # names the installed copy without knowing where the checkout is. The
-        # `$DSH_PROFILE_DIR` fallback covers an evaluation scope without `baseUrl`;
-        # DSH_* variables are set for tool processes, not necessarily for the Host.
-        cwd: !!js "typeof baseUrl === 'undefined' ? (process.env.DSH_PROFILE_DIR ? process.env.DSH_PROFILE_DIR + '/node_modules/dsh-drawio-mcp/runtime' : 'runtime') : process.getBuiltinModule('node:url').fileURLToPath(new URL('node_modules/dsh-drawio-mcp/runtime', baseUrl))"
+        cwd: !!js ctx.get('drawioRuntimeDir')
         # The diagram renders in the conversation card; only the card's own
         # button may open a browser tab, so the tool returns the link alone.
         env:

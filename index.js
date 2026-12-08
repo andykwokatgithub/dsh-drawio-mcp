@@ -2,6 +2,35 @@
  * Host half of the draw.io bundle.
  *
  * The diagram card is a Client contribution; this Host entry exists so the bundle
- * has an activation row of its own beside the MCP client row.
+ * has an activation row of its own beside the MCP client row — and so it can tell
+ * that row where its own vendored runtime lives.
+ *
+ * `cordis.patch.yml` cannot work this out for itself. A `!!js` expression there
+ * sees the profile directory and the plugin context, never the installed package:
+ * a profile mounts a bundle under the name it was installed with, which is the
+ * `dsh-drawio` link here, the package name from the registry, and a different
+ * name again for a scoped publish. Deriving a path from any of those breaks the
+ * moment they disagree — and on Windows a missing `cwd` is reported by
+ * `child_process.spawn` as `ENOENT` against `node.exe`, so the failure reads as a
+ * missing Node install rather than a missing directory. This module is the only
+ * code that knows its own location, so `import.meta.url` is what answers.
  */
-export function apply() {}
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const runtimeDir = fileURLToPath(new URL('./runtime/', import.meta.url))
+
+/** The stdio row starts `node <cwd>/node_modules/@drawio/mcp/src/index.js`. */
+const serverEntry = join(runtimeDir, 'node_modules', '@drawio', 'mcp', 'src', 'index.js')
+
+export function apply(ctx) {
+  if (!existsSync(serverEntry)) {
+    throw new Error(
+      `drawio: the vendored runtime is missing. ${serverEntry} does not exist. ` +
+        'Run `npm run prepare-runtime` in the plugin directory, then restart DSH.',
+    )
+  }
+  // Published for `cordis.patch.yml`, which injects it as the MCP row's `cwd`.
+  ctx.provide('drawioRuntimeDir', runtimeDir)
+}

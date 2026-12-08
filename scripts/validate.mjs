@@ -31,6 +31,33 @@ if (!yaml) {
   ])
   const doc = yaml.load(readFileSync(`${root}/cordis.patch.yml`, 'utf8'), { schema })
   console.log('patch rows:', JSON.stringify(doc, null, 2))
+
+  // `cwd` and `args` describe a location inside the installed copy of this
+  // package, so neither may spell a package name: a profile mounts a bundle
+  // under the name it was installed with (`dsh-drawio` here), not under
+  // `package.json`'s `name`. A rename once rewrote this path in the same commit
+  // that renamed the package, and the row then died with
+  // `spawn ...node.exe ENOENT` — a missing directory reported as a missing Node.
+  const spelled = []
+  const scan = (value, at) => {
+    if (typeof value === 'string') {
+      if (value.includes(`node_modules/${pkg.name}`) || value.includes(`node_modules\\${pkg.name}`)) spelled.push(`${at}: ${value}`)
+      return
+    }
+    if (value === null || typeof value !== 'object') return
+    for (const [key, child] of Object.entries(value)) scan(child, `${at}.${key}`)
+  }
+  for (const row of (Array.isArray(doc) ? doc : []).flatMap((entry) => entry?.insert ?? [])) {
+    if (row?.config?.cwd !== undefined) scan(row.config.cwd, `${row.id}.cwd`)
+    if (row?.config?.args !== undefined) scan(row.config.args, `${row.id}.args`)
+  }
+  if (spelled.length > 0) {
+    console.error(`\nFAIL: cwd/args must not spell the package name ${pkg.name}; the profile installs the bundle under its own name:`)
+    for (const line of spelled) console.error(`  - ${line}`)
+    process.exitCode = 1
+  } else {
+    console.log(`cwd/args name check: no path spells ${pkg.name}`)
+  }
 }
 
 const svg = readFileSync(`${root}/icon.svg`, 'utf8')
