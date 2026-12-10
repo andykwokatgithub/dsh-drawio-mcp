@@ -141,6 +141,9 @@ window.__ModuleLoader__.load({
         failed: () => fill('failed'),
         noUrl: () => fill('noUrl'),
         index: (index, total) => fill('multiple', { index: index + 1, total }),
+        // Language-neutral: the size of the drawing on screen, one pixel per
+        // document pixel, which every draw.io user reads as 1:1.
+        actualSize: () => '1:1',
         zoomIn: () => fill('zoomIn'),
         zoomOut: () => fill('zoomOut'),
         fit: () => fill('fit'),
@@ -158,6 +161,7 @@ window.__ModuleLoader__.load({
         failed: () => fill('failed'),
         hint: () => fill('hint'),
         edit: () => fill('edit'),
+        actualSize: () => '1:1',
         zoomIn: () => fill('zoomIn'),
         zoomOut: () => fill('zoomOut'),
         fit: () => fill('fit'),
@@ -604,7 +608,12 @@ window.__ModuleLoader__.load({
         svg.removeAttribute('height')
         svg.style.cssText =
           'display:block;width:' + width + 'px;height:' + height + 'px;transform-origin:0 0;user-select:none'
-        return { svg, width, height }
+        // The retained SVG is already drawn at the viewer's stage scale, so the
+        // surface scale that shows one model pixel per screen pixel is that
+        // scale inverted — the "1:1" view, not scale 1.
+        const stageScale = viewer.graph && viewer.graph.view ? viewer.graph.view.scale : 1
+        const oneToOne = Number.isFinite(stageScale) && stageScale > 0 ? 1 / stageScale : 1
+        return { svg, width, height, oneToOne }
       } finally {
         stage.remove()
       }
@@ -697,13 +706,25 @@ window.__ModuleLoader__.load({
      *
      * The surface is sized document × scale, so the scroll range covers every
      * pixel of the drawing: the frame is the only clipper, and its scrollbars
-     * reach both ends. A zoom keeps the point under the pointer steady; Fit
-     * returns to the whole drawing and re-fits when the pane resizes.
+     * reach both ends. A zoom keeps the point under the pointer steady, and the
+     * Fit / 1:1 button alternates between the whole drawing and its real pixel
+     * size — 1:1 is the stage scale inverted, since the surface scales an SVG
+     * the viewer already drew for its stage.
      */
     function ZoomSurface({ rendered, style, labels, pagerInfo }) {
       const frameRef = React.useRef(null)
       const surfaceRef = React.useRef(null)
-      const viewRef = React.useRef({ scale: 1, width: rendered.width, height: rendered.height, fitted: true })
+      const viewRef = React.useRef({
+        scale: 1,
+        width: rendered.width,
+        height: rendered.height,
+        // 'fit' and 'actual' are the two presets the button alternates between;
+        // a wheel or the ∓ buttons leave it 'free', where the button offers Fit.
+        mode: 'fit',
+        fitScale: 1,
+        actualScale: rendered.oneToOne ?? 1,
+      })
+      const [mode, setMode] = React.useState('fit')
 
       const apply = React.useCallback((next, anchor) => {
         const frame = frameRef.current
@@ -730,7 +751,8 @@ window.__ModuleLoader__.load({
         const frame = frameRef.current
         if (frame === null) return
         const view = viewRef.current
-        view.fitted = true
+        view.mode = 'fit'
+        setMode('fit')
         // The 24px is the surface's own gutter: at fit the drawing never sits
         // against the frame's edge, so its outer border stays readable.
         const width = Math.max(32, frame.clientWidth - 24)
@@ -741,8 +763,22 @@ window.__ModuleLoader__.load({
         frame.scrollTop = 0
       }, [apply])
 
+      const actual = React.useCallback(() => {
+        const frame = frameRef.current
+        if (frame === null) return
+        const view = viewRef.current
+        view.mode = 'actual'
+        setMode('actual')
+        apply(view.actualScale)
+        // The real-size view starts at the drawing's top-left corner, which is
+        // the corner a reader checks first.
+        frame.scrollLeft = 0
+        frame.scrollTop = 0
+      }, [apply])
+
       const zoomBy = React.useCallback(factor => {
-        viewRef.current.fitted = false
+        viewRef.current.mode = 'free'
+        setMode('free')
         apply(viewRef.current.scale * factor)
       }, [apply])
 
@@ -753,12 +789,12 @@ window.__ModuleLoader__.load({
         view.width = rendered.width
         view.height = rendered.height
         view.scale = 1
-        view.fitted = true
+        view.actualScale = rendered.oneToOne ?? 1
         surface.innerHTML = ''
         surface.appendChild(rendered.svg.cloneNode(true))
         fit()
         if (typeof ResizeObserver !== 'function') return undefined
-        const observer = new ResizeObserver(() => { if (viewRef.current.fitted) fit() })
+        const observer = new ResizeObserver(() => { if (viewRef.current.mode === 'fit') fit() })
         observer.observe(surface.parentElement)
         return () => observer.disconnect()
       }, [rendered, fit])
@@ -786,7 +822,8 @@ window.__ModuleLoader__.load({
           if (next === current) return
           if (delta > 0 && current <= (view.fitScale ?? 0) + 0.001) return
           event.preventDefault()
-          view.fitted = false
+          view.mode = 'free'
+          setMode('free')
           apply(next, { x: event.clientX, y: event.clientY })
         }
         frame.addEventListener('wheel', onWheel, { passive: false })
@@ -821,6 +858,14 @@ window.__ModuleLoader__.load({
       const tool = (text, label, onClick) =>
         h('button', { type: 'button', title: label, 'aria-label': label, onClick, style: zoomStyles.button }, text)
 
+      // The middle control is one button for the two preset views: at Fit it
+      // offers the drawing's real pixel size, anywhere else it offers Fit back.
+      const toggleLabel = mode === 'fit' ? labels.actualSize() : labels.fit()
+      const toggle = () => {
+        if (viewRef.current.mode === 'fit') actual()
+        else fit()
+      }
+
       // A one-page document has nothing to page: the control appears only when
       // the file holds more than one page, so a single-page preview stays bare.
       const pager = pagerInfo === null || pagerInfo === undefined
@@ -851,7 +896,7 @@ window.__ModuleLoader__.load({
           pager,
           h('div', { style: zoomStyles.group },
             tool('\u2212', labels.zoomOut(), () => zoomBy(1 / 1.25)),
-            tool(labels.fit(), labels.fit(), () => fit()),
+            tool(toggleLabel, toggleLabel, toggle),
             tool('+', labels.zoomIn(), () => zoomBy(1.25)),
           ),
         ),
