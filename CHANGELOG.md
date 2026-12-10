@@ -26,6 +26,17 @@
   inside `<diagram>` are inflated the same way a share link's fragment is, so an
   editor-saved file pages exactly like an exported one.
 
+### Fixed
+
+- A Mermaid or CSV diagram reaches the plugin as a `#create=` link whose text has
+  to go through draw.io's own importer, which only the viewer application ships.
+  Those previews are framed instead of rendered here, so they appear rather than
+  sitting empty.
+- A preview no longer waits on "drawing the diagram" forever: a document that
+  produced no page, or one that failed to render, now shows the framed viewer or
+  the failure line. Only an `#R` link carries a document this page can draw, and
+  every other shape is decided before the local renderer is asked.
+
 ## 0.3.2 — 2026-12-08
 
 ### Added

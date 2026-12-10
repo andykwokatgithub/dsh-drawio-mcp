@@ -177,6 +177,11 @@ is. If the viewer script cannot load, the component falls back to framing
 `viewer.diagrams.net` with the compressed fragment, which pages through the
 viewer's own navigation instead.
 
+A Mermaid or CSV diagram arrives the other way — `#create={"type":"mermaid",…}`,
+source text rather than a document — and needs draw.io's own importer, which only
+the viewer application ships. Those previews are framed, so the viewer draws them
+and the panel never waits on a document that cannot arrive.
+
 A keyed `sidebar.right.tab.document.action` — the same fragment, pointed at
 `app.diagrams.net` — puts **Open in draw.io** in the toolbar before the reload
 control, where the diagram opens at full window size. That is the same

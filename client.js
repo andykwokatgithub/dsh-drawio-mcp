@@ -507,6 +507,20 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Whether a link carries the document itself.
+     *
+     * `#R…` is the compressed document, which this page can draw. A Mermaid or
+     * CSV diagram arrives the other way — `#create={"type":…,"data":…}` — and the
+     * text has to go through draw.io's own parser, which only the viewer
+     * application ships; that shape is framed instead of rendered here.
+     */
+    function isSelfRenderedLink(editorUrl) {
+      if (typeof editorUrl !== 'string') return false
+      const index = editorUrl.indexOf('#')
+      return index >= 0 && editorUrl.slice(index + 1).startsWith('R')
+    }
+
+    /**
      * Every page a document holds, each as a one-page document of its own.
      *
      * A page's model is either nested in the file or stored compressed — the
@@ -1020,7 +1034,11 @@ window.__ModuleLoader__.load({
      * leaving a hole where a diagram should be.
      */
     function DiagramView({ xml, editorUrl, title, labels, status, style }) {
-      const pages = useDiagramPages(xml, editorUrl)
+      // A `#create=` link (Mermaid, CSV) has no document to draw here: the text
+      // needs draw.io's own importer, so that shape goes straight to the framed
+      // viewer rather than failing through the local renderer first.
+      const selfRendered = typeof xml === 'string' || isSelfRenderedLink(editorUrl)
+      const pages = useDiagramPages(xml, selfRendered ? editorUrl : '')
       const [index, setIndex] = React.useState(0)
       const total = pages.kind === 'ready' ? pages.pages.length : 0
       const settled = total > 0 ? Math.min(index, total - 1) : 0
@@ -1045,12 +1063,16 @@ window.__ModuleLoader__.load({
             : null,
         })
       }
-      if (rendered.kind === 'loading') {
-        return h('p', { style: { ...styles.previewLine, minHeight: 120 } }, status.loading)
+      // A document that produced no page, or one that failed to render, is a
+      // failure rather than a slow load: without this the preview would sit on
+      // the loading line forever, because no page ever reaches the renderer.
+      const failed = !selfRendered || pages.kind === 'failed' || rendered.kind === 'failed'
+      if (failed) {
+        const viewerUrl = typeof editorUrl === 'string' ? viewerUrlOf(editorUrl) : null
+        if (viewerUrl === null) return h('p', { style: styles.previewLine }, status.failed)
+        return h(FittedFrame, { src: viewerUrl, title, ...FRAME_PROPS, style: { height: '100%', minHeight: 240, ...style } })
       }
-      const viewerUrl = typeof editorUrl === 'string' ? viewerUrlOf(editorUrl) : null
-      if (viewerUrl === null) return h('p', { style: styles.previewLine }, status.failed)
-      return h(FittedFrame, { src: viewerUrl, title, ...FRAME_PROPS, style: { height: '100%', minHeight: 240, ...style } })
+      return h('p', { style: { ...styles.previewLine, minHeight: 120 } }, status.loading)
     }
 
     /**
