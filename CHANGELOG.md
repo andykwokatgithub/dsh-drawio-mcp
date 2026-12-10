@@ -28,10 +28,11 @@
 
 ### Fixed
 
-- A Mermaid or CSV diagram reaches the plugin as a `#create=` link whose text has
-  to go through draw.io's own importer, which only the viewer application ships.
-  Those previews are framed instead of rendered here, so they appear rather than
-  sitting empty.
+- A Mermaid or CSV diagram reaches the plugin as a `#create=` link. A Mermaid one
+  is now rendered in this page by Mermaid itself and shares the surface, zoom
+  controls and page list with a document preview; a CSV one is framed, since its
+  import is draw.io-only. Either way the preview appears instead of sitting
+  empty.
 - A preview no longer waits on "drawing the diagram" forever: a document that
   produced no page, or one that failed to render, now shows the framed viewer or
   the failure line. Only an `#R` link carries a document this page can draw, and

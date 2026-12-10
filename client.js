@@ -507,20 +507,6 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Whether a link carries the document itself.
-     *
-     * `#R…` is the compressed document, which this page can draw. A Mermaid or
-     * CSV diagram arrives the other way — `#create={"type":…,"data":…}` — and the
-     * text has to go through draw.io's own parser, which only the viewer
-     * application ships; that shape is framed instead of rendered here.
-     */
-    function isSelfRenderedLink(editorUrl) {
-      if (typeof editorUrl !== 'string') return false
-      const index = editorUrl.indexOf('#')
-      return index >= 0 && editorUrl.slice(index + 1).startsWith('R')
-    }
-
-    /**
      * Every page a document holds, each as a one-page document of its own.
      *
      * A page's model is either nested in the file or stored compressed — the
@@ -637,6 +623,129 @@ window.__ModuleLoader__.load({
       } finally {
         stage.remove()
       }
+    }
+
+    /**
+     * Mermaid support for `#create=` links.
+     *
+     * A Mermaid diagram reaches the plugin as source text, not a document.
+     * draw.io's own importer cannot be reached from here — it lives inside its
+     * application bundle, and neither the viewer script nor the extension bundle
+     * exposes a working parser — so the source is rendered by Mermaid itself.
+     * That keeps these previews on the same surface as a document instead of
+     * framing the viewer, which brought its own toolbar and its own scrolling.
+     */
+    const MERMAID_SCRIPT = 'https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js'
+    let mermaidLoading
+
+    /** Mermaid, initialised once for read-only rendering. */
+    function ensureMermaid() {
+      if (mermaidLoading !== undefined) return mermaidLoading
+      mermaidLoading = (async () => {
+        if (window.mermaid === null || typeof window.mermaid !== 'object') {
+          await new Promise((resolve, reject) => {
+            const script = document.createElement('script')
+            script.src = MERMAID_SCRIPT
+            script.async = true
+            script.onload = () => resolve(undefined)
+            script.onerror = () => reject(new Error('drawio: the Mermaid script could not be loaded'))
+            document.head.appendChild(script)
+          })
+        }
+        const mermaid = window.mermaid
+        if (mermaid === null || typeof mermaid !== 'object' || typeof mermaid.render !== 'function') {
+          throw new Error('drawio: the Mermaid script did not define mermaid.render')
+        }
+        // Strict: the source is rendered with no scripts and no remote fetches.
+        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default' })
+        return mermaid
+      })()
+      void mermaidLoading.catch(() => { mermaidLoading = undefined })
+      return mermaidLoading
+    }
+
+    /** What a draw.io link carries: a document, or source for a `create=` shape. */
+    function payloadOf(editorUrl) {
+      if (typeof editorUrl !== 'string') return null
+      const index = editorUrl.indexOf('#')
+      if (index < 0) return null
+      const fragment = editorUrl.slice(index + 1)
+      if (fragment.startsWith('R')) return { kind: 'document' }
+      if (!fragment.startsWith('create=')) return null
+      try {
+        const spec = JSON.parse(decodeURIComponent(fragment.slice('create='.length)))
+        return spec !== null && typeof spec === 'object' ? { kind: 'create', spec } : null
+      } catch {
+        return null
+      }
+    }
+
+    /** The Mermaid source inside a `create=` spec, or null. */
+    async function mermaidSourceOf(spec) {
+      const data = typeof spec.data === 'string' ? spec.data : ''
+      if (data === '') return null
+      if (spec.compressed === true) return await inflateDrawio(data)
+      // An uncompressed payload is still URI-encoded by the link builder.
+      try {
+        return decodeURIComponent(data)
+      } catch {
+        return data
+      }
+    }
+
+    /** One Mermaid source rendered to a detached SVG at its natural size. */
+    async function mermaidSvgOf(source) {
+      const mermaid = await ensureMermaid()
+      const name = 'dsh-mermaid-' + Math.random().toString(36).slice(2)
+      const drawn = await mermaid.render(name, source)
+      if (drawn === null || drawn === undefined || typeof drawn.svg !== 'string' || drawn.svg === '') {
+        throw new Error('drawio: the Mermaid renderer produced no SVG')
+      }
+      const markup = drawn.svg
+      // Parsed as HTML, not XML: mermaid writes labels that XML rejects — an
+      // entity or a bare `<br>` in a node title turns an XML parse into a
+      // parsererror document, while the HTML parser takes the same markup.
+      const host = document.createElement('div')
+      host.innerHTML = markup
+      const root = host.querySelector('svg')
+      if (root === null) throw new Error('drawio: the Mermaid renderer produced no SVG')
+      const box = (root.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number)
+      const width = box.length === 4 && box[2] > 0 ? box[2] : Number(root.getAttribute('width'))
+      const height = box.length === 4 && box[3] > 0 ? box[3] : Number(root.getAttribute('height'))
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width < 4 || height < 4) {
+        throw new Error('drawio: the Mermaid diagram has no size')
+      }
+      const svg = document.importNode(root, true)
+      // Mermaid's own `style="max-width…"` would cap the surface; the component
+      // sizes it instead, so the element keeps its natural box and nothing else.
+      svg.removeAttribute('style')
+      svg.setAttribute('width', String(width))
+      svg.setAttribute('height', String(height))
+      svg.style.cssText = 'display:block;transform-origin:0 0;user-select:none'
+      return { svg, width, height, oneToOne: 1 }
+    }
+
+    /** One `create=` Mermaid payload rendered, or its loading/failure state. */
+    function useMermaidSvg(spec) {
+      const [rendered, setRendered] = React.useState({ kind: 'idle' })
+      React.useEffect(() => {
+        if (spec === null) {
+          setRendered({ kind: 'idle' })
+          return undefined
+        }
+        let active = true
+        setRendered({ kind: 'loading' })
+        void (async () => {
+          const source = await mermaidSourceOf(spec)
+          if (source === null || source.trim() === '') throw new Error('drawio: no Mermaid source in this link')
+          return await mermaidSvgOf(source)
+        })().then(
+          result => { if (active) setRendered({ kind: 'ready', ...result }) },
+          () => { if (active) setRendered({ kind: 'failed' }) },
+        )
+        return () => { active = false }
+      }, [spec])
+      return rendered
     }
 
     /** One one-page document rendered to an SVG, or its loading/failure state. */
@@ -1034,10 +1143,15 @@ window.__ModuleLoader__.load({
      * leaving a hole where a diagram should be.
      */
     function DiagramView({ xml, editorUrl, title, labels, status, style }) {
-      // A `#create=` link (Mermaid, CSV) has no document to draw here: the text
-      // needs draw.io's own importer, so that shape goes straight to the framed
-      // viewer rather than failing through the local renderer first.
-      const selfRendered = typeof xml === 'string' || isSelfRenderedLink(editorUrl)
+      // Three payloads reach this component: a document (a `.drawio` file, or a
+      // `#R…` link), Mermaid source (`#create={"type":"mermaid"}`), and anything
+      // else — CSV, above all — which only the viewer application can import.
+      const payload = React.useMemo(() => payloadOf(editorUrl), [editorUrl])
+      const mermaid = payload !== null && payload.kind === 'create' && payload.spec.type === 'mermaid'
+        ? payload.spec
+        : null
+      const mermaidRendered = useMermaidSvg(mermaid)
+      const selfRendered = typeof xml === 'string' || (payload !== null && payload.kind === 'document')
       const pages = useDiagramPages(xml, selfRendered ? editorUrl : '')
       const [index, setIndex] = React.useState(0)
       const total = pages.kind === 'ready' ? pages.pages.length : 0
@@ -1046,12 +1160,14 @@ window.__ModuleLoader__.load({
       const rendered = useDiagramSvg(page === null ? null : page.xml)
       // A new document starts at its first page rather than at the old index.
       React.useEffect(() => { setIndex(0) }, [pages])
-      if (rendered.kind === 'ready') {
+      const active = mermaid === null ? rendered : mermaidRendered
+      if (active.kind === 'ready') {
         return h(ZoomSurface, {
-          rendered,
+          rendered: active,
           style,
           labels,
-          pagerInfo: total > 1
+          // A Mermaid diagram is one drawing: it has no pages to page through.
+          pagerInfo: mermaid === null && total > 1
             ? {
                 index: settled,
                 total,
@@ -1066,7 +1182,9 @@ window.__ModuleLoader__.load({
       // A document that produced no page, or one that failed to render, is a
       // failure rather than a slow load: without this the preview would sit on
       // the loading line forever, because no page ever reaches the renderer.
-      const failed = !selfRendered || pages.kind === 'failed' || rendered.kind === 'failed'
+      const failed = mermaid === null
+        ? !selfRendered || pages.kind === 'failed' || rendered.kind === 'failed'
+        : mermaidRendered.kind === 'failed'
       if (failed) {
         const viewerUrl = typeof editorUrl === 'string' ? viewerUrlOf(editorUrl) : null
         if (viewerUrl === null) return h('p', { style: styles.previewLine }, status.failed)

@@ -159,9 +159,12 @@ registration 走 `ctx.inject(['uiConversation'], …)` 而不是在 `apply` 里
 保存的页，也按分享链接片段的同一套方式解压。viewer 脚本加载不到时，回退为用压缩
 片段内嵌 `viewer.diagrams.net`，那时翻页用 viewer 自带的导航。
 
-Mermaid / CSV 生成的图走的是另一种链接——`#create={"type":"mermaid",…}`，里面是
-源码而不是文档，得用 draw.io 自己的导入器解析（只有 viewer 应用自带）。这种预览
-直接内嵌 viewer，由它来画，不会停在加载行上。
+Mermaid 生成的图走的是另一种链接——`#create={"type":"mermaid",…}`，里面是源码而
+不是文档，所以交给 Mermaid 自己渲染（`mermaid@11`，来自 jsDelivr，第一次出现时
+加载一次），并与文档预览共用同一套表面、缩放控件与页列表。draw.io 自己的导入器
+从 viewer 脚本里拿不到（没有暴露解析器），两边输出的差别只在样式。`create=` 的
+**CSV** 链接仍然内嵌 viewer：表格导入是 draw.io 独有的能力，预览不会停在一个永远
+等不到的文档上。
 
 一条 keyed 的 `sidebar.right.tab.document.action`——同样的片段，指向
 `app.diagrams.net`——把 **在 draw.io 中打开** 放在工具栏刷新按钮之前，那里可以整窗
