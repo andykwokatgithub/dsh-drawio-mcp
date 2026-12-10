@@ -149,15 +149,17 @@ registration 走 `ctx.inject(['uiConversation'], …)` 而不是在 `apply` 里
 - 在 keyed 的 `sidebar.right.tab.document` 上以同一 id 注册 `slots.register` ——
   负责绘制的正文。
 
-正文会重建 viewer 需要的片段——`#R` + `deflateRaw(encodeURIComponent(xml))` 的
-base64，与 `scripts/render.mjs` 写出的表示一致——并内嵌 `viewer.diagrams.net`。
-压缩用的是浏览器自带的 `CompressionStream('deflate-raw')`，文件不需要经 Host 往返，
-多页 `<mxfile>` 的每一页与页名都会保留。
+正文不内嵌 iframe，而是在本页里渲染：viewer 脚本只加载一次，文档先在离屏舞台里
+画成 SVG，只保留结果，放在组件自己定尺的表面上。缩放与平移因此由我们控制——`−`、
+**适应**、`+`、拖拽平移、Ctrl+滚轮缩放——表面尺寸恰好是「文档 × 倍率」，图形的
+每个角都对应一个滚动位置。文件不需要经 Host 往返。多页 `<mxfile>` 会保留每一页与
+页名，并在缩放控件旁显示 `‹ 1/3 ›`；存在 `<diagram>` 里以压缩形式保存的页，也按
+分享链接片段的同一套方式解压。viewer 脚本加载不到时，回退为用压缩片段内嵌
+`viewer.diagrams.net`，那时翻页用 viewer 自带的导航。
 
-面板宽度就是侧栏宽度，所以密集的图会缩到读不清。一条 keyed 的
-`sidebar.right.tab.document.action`——同样的片段，指向 `app.diagrams.net`——把
-**在 draw.io 中打开** 放在工具栏刷新按钮之前，那里可以整窗缩放和拖拽。这与卡片上
-*在浏览器中编辑* 指向同一个目的地。
+一条 keyed 的 `sidebar.right.tab.document.action`——同样的片段，指向
+`app.diagrams.net`——把 **在 draw.io 中打开** 放在工具栏刷新按钮之前，那里可以整窗
+缩放和拖拽。这与卡片上 *在浏览器中编辑* 指向同一个目的地。
 
 那个 action 是控件而不是标签：与同一行图标按钮相同的 28px 高度、圆角与悬停背景，
 所以它是真正可点的目标，而强调色让它在整行中性按钮中成为唯一的主操作。旁边的
@@ -253,9 +255,10 @@ viewer 自带的浮动工具栏（缩放、自适应、打印）在面板里可�
 - 页面工具只接受以 `.drawio` 或 `.xml` 结尾的本地路径。
 - 导出 PNG / SVG / PDF 不属于这个服务器。`scripts/render.mjs` 本地支持 PNG；其他
   格式需要 draw.io Desktop 的命令行。
-- 侧栏预览是只读的，且需要能访问 `viewer.diagrams.net`：片段里带着文档，但 viewer
-  应用本身来自那个站点。没有侧栏文档预览包的 profile 只是不认领后缀，文件按文本
-  显示。
+- 预览是只读的。渲染由 draw.io 的 viewer 脚本在本页内完成
+  （`viewer.diagrams.net/js/viewer-static.min.js`），所以需要能访问那个站点；访问
+  不到时回退为内嵌 viewer，同样依赖它。没有侧栏文档预览包的 profile 只是不认领
+  后缀，文件按文本显示。
 
 ## 参与贡献
 

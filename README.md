@@ -162,17 +162,22 @@ registrations, both public extension points of that package:
 - `slots.register` on the keyed `sidebar.right.tab.document` under the same id —
   the body that draws it.
 
-The body rebuilds the fragment the viewer expects —
-`#R` + base64 of `deflateRaw(encodeURIComponent(xml))`, the same representation
-`scripts/render.mjs` writes — and frames `viewer.diagrams.net`. Compression is the
-browser's own `CompressionStream('deflate-raw')`; the file never needs a Host round
-trip, and a multi-page `<mxfile>` keeps every page and page name.
+The body renders the document in this page rather than framing it: the viewer
+script is loaded once, the document is drawn off-screen, and only the resulting
+SVG is kept and placed on a surface the component sizes itself. Zoom and pan are
+then ours — `−`, **Fit**, `+`, drag to pan, Ctrl+wheel to zoom — and because the
+surface is exactly document × scale, every corner of the drawing is a scroll
+position. The file never needs a Host round trip. A multi-page `<mxfile>` keeps
+every page and page name, and shows `‹ 1/3 ›` beside the zoom controls; a page
+stored compressed in its `<diagram>` is inflated the way a share link's fragment
+is. If the viewer script cannot load, the component falls back to framing
+`viewer.diagrams.net` with the compressed fragment, which pages through the
+viewer's own navigation instead.
 
-The pane is the sidebar's width, so a dense diagram fits to it and no longer
-reads. A keyed `sidebar.right.tab.document.action` — the same fragment, pointed at
+A keyed `sidebar.right.tab.document.action` — the same fragment, pointed at
 `app.diagrams.net` — puts **Open in draw.io** in the toolbar before the reload
-control, where the diagram can be zoomed and panned at full window size. That is
-the same destination the card's own *Edit in browser* button opens.
+control, where the diagram opens at full window size. That is the same
+destination the card's own *Edit in browser* button opens.
 
 That action is a control, not a caption: the same 28px height, radius and hover
 surface as the row's own icon buttons, so it is a real target and answers the
@@ -284,10 +289,11 @@ child reloads.
 - The page tools accept local paths ending in `.drawio` or `.xml` only.
 - Export to PNG, SVG or PDF is not part of this server. `scripts/render.mjs` covers
   PNG locally; other formats need draw.io Desktop's CLI.
-- The sidebar preview is read-only and needs `viewer.diagrams.net` reachable: the
-  fragment carries the document, but the viewer application itself is that site. A
-  profile without the sidebar document-preview package simply gets no claim, and
-  the file is shown as text.
+- The previews are read-only. Rendering is done in this page by draw.io's viewer
+  script (`viewer.diagrams.net/js/viewer-static.min.js`), so that site must be
+  reachable; when it is not, the preview falls back to framing the viewer, which
+  needs the same site. A profile without the sidebar document-preview package
+  simply gets no claim, and the file is shown as text.
 
 ## Contributing
 

@@ -39,6 +39,11 @@ window.__ModuleLoader__.load({
           failed: '这张图没有生成成功',
           noUrl: '结果里没有图表链接。',
           multiple: '{index}/{total}',
+          zoomIn: '放大',
+          zoomOut: '缩小',
+          fit: '适应',
+          prevPage: '上一页',
+          nextPage: '下一页',
         },
         preview: {
           // The selector beside it lists modes, so this names the mode and the
@@ -49,6 +54,11 @@ window.__ModuleLoader__.load({
           failed: '这个文件里没有可显示的 draw.io 图表。',
           hint: '右上角的「打开方式」可以切换成纯文本。',
           edit: '在 draw.io 中打开',
+          zoomIn: '放大',
+          zoomOut: '缩小',
+          fit: '适应',
+          prevPage: '上一页',
+          nextPage: '下一页',
         },
       },
       en: {
@@ -64,6 +74,11 @@ window.__ModuleLoader__.load({
           failed: 'The diagram was not created',
           noUrl: 'No diagram link in the result.',
           multiple: '{index}/{total}',
+          zoomIn: 'Zoom in',
+          zoomOut: 'Zoom out',
+          fit: 'Fit',
+          prevPage: 'Previous page',
+          nextPage: 'Next page',
         },
         preview: {
           title: 'Diagram',
@@ -72,6 +87,11 @@ window.__ModuleLoader__.load({
           failed: 'This file holds no draw.io diagram to show.',
           hint: 'Use “Open with” in the toolbar to read it as text.',
           edit: 'Open in draw.io',
+          zoomIn: 'Zoom in',
+          zoomOut: 'Zoom out',
+          fit: 'Fit',
+          prevPage: 'Previous page',
+          nextPage: 'Next page',
         },
       },
     }
@@ -121,6 +141,11 @@ window.__ModuleLoader__.load({
         failed: () => fill('failed'),
         noUrl: () => fill('noUrl'),
         index: (index, total) => fill('multiple', { index: index + 1, total }),
+        zoomIn: () => fill('zoomIn'),
+        zoomOut: () => fill('zoomOut'),
+        fit: () => fill('fit'),
+        prevPage: () => fill('prevPage'),
+        nextPage: () => fill('nextPage'),
       }
     }
 
@@ -133,6 +158,11 @@ window.__ModuleLoader__.load({
         failed: () => fill('failed'),
         hint: () => fill('hint'),
         edit: () => fill('edit'),
+        zoomIn: () => fill('zoomIn'),
+        zoomOut: () => fill('zoomOut'),
+        fit: () => fill('fit'),
+        prevPage: () => fill('prevPage'),
+        nextPage: () => fill('nextPage'),
       }
     }
 
@@ -181,12 +211,12 @@ window.__ModuleLoader__.load({
         viewer.hash = source.hash
         viewer.searchParams.set('lightbox', '1')
         viewer.searchParams.set('nav', '1')
-        // The editor link carries `border=10`, a page margin meant for a tab that
-        // has the whole window. In a frame the margin is dead space the viewer
-        // still counts when it fits the page, so the framed page sits larger than
-        // its box and loses its left edge. The sidebar preview already frames with
-        // `border=0`; the card and the modal must frame the same way.
-        viewer.searchParams.set('border', '0')
+        // The viewer fits to the container's offsetWidth, while its vertical
+        // scrollbar and its own -10px left shift consume about 20px of the
+        // visible width. With no fit padding the page ends up wider than the
+        // pane, and its right edge hides under the scrollbar. 16 leaves the
+        // fitted page, and the scrollbar, a little air on each side.
+        viewer.searchParams.set('border', '16')
         return viewer.toString()
       } catch {
         return null
@@ -246,7 +276,7 @@ window.__ModuleLoader__.load({
       const viewer = new URL(VIEWER_ORIGIN)
       viewer.searchParams.set('lightbox', '1')
       viewer.searchParams.set('nav', '1')
-      viewer.searchParams.set('border', '0')
+      viewer.searchParams.set('border', '16')
       viewer.hash = fragment
       return { viewer: viewer.toString(), editor: EDITOR_ORIGIN + '#' + fragment }
     }
@@ -344,7 +374,6 @@ window.__ModuleLoader__.load({
         flex: 'none',
         cursor: 'pointer',
       },
-      frame: { display: 'block', width: '100%', border: 'none', background: 'var(--dsw-alias-bg-layer-2)' },
       note: {
         padding: '0 12px 10px',
         fontSize: 12,
@@ -389,6 +418,569 @@ window.__ModuleLoader__.load({
       allow: 'clipboard-write',
     }
 
+    // ------------------------------------------------- same-page rendering --
+    // The viewer's own iframe owns a scroll canvas it sizes for itself: its
+    // content container sits at -10px inside the frame, and the canvas is grown
+    // without regard to the frame's viewport, so a zoomed page could not be
+    // scrolled back to its top-left corner and the missing strip was never
+    // reachable. Rendering the same viewer in this document — off-screen, once,
+    // keeping only its SVG — hands the canvas to this component: the surface is
+    // exactly document × scale, so every corner of the drawing is a scroll
+    // position and the frame is the only clipper.
+    const VIEWER_SCRIPT = 'https://viewer.diagrams.net/js/viewer-static.min.js'
+    // The stage is the fixed box the viewer fits the document into. A large one
+    // keeps the retained SVG detailed when a pane scales it down.
+    const STAGE_WIDTH = 1600
+    const STAGE_HEIGHT = 2000
+
+    let viewerLoading
+    /** The draw.io viewer script, loaded once per Client. */
+    function ensureViewer() {
+      if (viewerLoading !== undefined) return viewerLoading
+      viewerLoading = new Promise((resolve, reject) => {
+        if (typeof window.GraphViewer === 'function') {
+          resolve(window.GraphViewer)
+          return
+        }
+        const script = document.createElement('script')
+        script.src = VIEWER_SCRIPT
+        script.async = true
+        script.onload = () => {
+          if (typeof window.GraphViewer === 'function') resolve(window.GraphViewer)
+          else reject(new Error('drawio: the viewer script did not define GraphViewer'))
+        }
+        script.onerror = () => reject(new Error('drawio: the viewer script could not be loaded'))
+        document.head.appendChild(script)
+      })
+      // A failed load is retried by the next frame that needs one, instead of
+      // pinning every later preview to the fallback for the Client's lifetime.
+      void viewerLoading.catch(() => { viewerLoading = undefined })
+      return viewerLoading
+    }
+
+    /** The `<mxfile>` the viewer expects, from either shape a document holds. */
+    function viewerDocumentOf(xml) {
+      const text = xml.trim()
+      if (text.startsWith('<mxfile')) return text
+      return '<mxfile><diagram id="dsh-page" name="Page-1">' + text + '</diagram></mxfile>'
+    }
+
+    /**
+     * draw.io's compressed payload — base64 of
+     * `deflateRaw(encodeURIComponent(xml))` — inflated back to XML.
+     */
+    async function inflateDrawio(payload) {
+      if (typeof DecompressionStream !== 'function') return null
+      try {
+        const binary = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
+        const bytes = new Uint8Array(binary.length)
+        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
+        return decodeURIComponent(await new Response(stream).text())
+      } catch {
+        return null
+      }
+    }
+
+    /** The XML inside a draw.io share link's `#fragment`. */
+    async function xmlOfFragment(fragment) {
+      if (typeof fragment !== 'string' || !fragment.startsWith('R')) return null
+      return inflateDrawio(fragment.slice(1))
+    }
+
+    /** The document behind an editor link, or null when it holds no fragment. */
+    async function xmlOfEditorUrl(editorUrl) {
+      if (typeof editorUrl !== 'string') return null
+      const index = editorUrl.indexOf('#')
+      if (index < 0) return null
+      return xmlOfFragment(editorUrl.slice(index + 1))
+    }
+
+    /**
+     * Every page a document holds, each as a one-page document of its own.
+     *
+     * A page's model is either nested in the file or stored compressed — the
+     * editor writes `base64(deflateRaw(encodeURIComponent(xml)))` as the
+     * `<diagram>` element's text — so both shapes are unpacked here. A bare
+     * `<mxGraphModel>` file is a single unnamed page.
+     */
+    async function pagesOfXml(xml) {
+      const parsed = new DOMParser().parseFromString(xml, 'text/xml')
+      const root = parsed.querySelector('mxfile')
+      if (root === null) return [{ id: 'page-1', name: '', xml }]
+      const pages = []
+      for (const diagram of root.children) {
+        if (diagram.tagName !== 'diagram') continue
+        const id = diagram.getAttribute('id') ?? 'page-' + (pages.length + 1)
+        const name = diagram.getAttribute('name') ?? ''
+        const model = [...diagram.children].find(child => child.tagName === 'mxGraphModel')
+        let inner = null
+        if (model !== undefined) inner = new XMLSerializer().serializeToString(model)
+        else {
+          const payload = (diagram.textContent ?? '').trim()
+          if (payload !== '') inner = await inflateDrawio(payload)
+        }
+        if (inner === null) continue
+        const attributed = name.replace(/[&<>"]/g, character => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
+        }[character]))
+        pages.push({
+          id,
+          name,
+          xml: '<mxfile><diagram id="' + id + '" name="' + attributed + '">' + inner + '</diagram></mxfile>',
+        })
+      }
+      return pages.length === 0 ? [{ id: 'page-1', name: '', xml }] : pages
+    }
+
+    /** The first SVG the viewer put in `stage`, once it has a real box. */
+    function waitForSvg(stage) {
+      return new Promise(resolve => {
+        let tries = 0
+        const tick = () => {
+          const svg = stage.querySelector('svg')
+          tries += 1
+          // Some realms lay the stage out off-screen and report a zero box; the
+          // model's own extent answers for those, so the SVG is accepted as soon
+          // as it exists once a short layout window has passed.
+          if (svg !== null && (svg.getBoundingClientRect().width > 8 || tries > 40)) {
+            resolve(svg)
+            return
+          }
+          if (tries > 160) {
+            resolve(null)
+            return
+          }
+          setTimeout(tick, 25)
+        }
+        tick()
+      })
+    }
+
+    /**
+     * One document rendered to a detached SVG at a known pixel size.
+     *
+     * The viewer insists on a document body and injects its stylesheet into it,
+     * so it is created in an off-screen stage and only its SVG survives. The
+     * clone carries no listeners, so a click meant to pan cannot open the
+     * viewer's own lightbox; the stylesheet stays in the document, so labels
+     * keep their look.
+     */
+    async function diagramSvgOf(xml) {
+      const GraphViewer = await ensureViewer()
+      const parsed = new DOMParser().parseFromString(viewerDocumentOf(xml), 'text/xml')
+      const root = parsed.querySelector('mxfile')
+      if (root === null) throw new Error('drawio: the document has no mxfile root')
+      const stage = document.createElement('div')
+      stage.setAttribute('aria-hidden', 'true')
+      stage.style.cssText =
+        'position:fixed;left:-100000px;top:0;width:' + STAGE_WIDTH + 'px;height:' + STAGE_HEIGHT +
+        'px;overflow:hidden;background:#ffffff;pointer-events:none'
+      document.body.appendChild(stage)
+      try {
+        const host = document.createElement('div')
+        stage.appendChild(host)
+        const viewer = new GraphViewer(host, root, { 'auto-fit': true, border: 0, center: false, resize: false, nav: false })
+        const drawn = await waitForSvg(stage)
+        if (drawn === null) throw new Error('drawio: the viewer rendered no diagram')
+        const box = drawn.getBoundingClientRect()
+        let width = Math.round(box.width)
+        let height = Math.round(box.height)
+        if (width < 8 || height < 8) {
+          // No layout for the stage (a realm that never paints it): the graph's
+          // own extent at its current scale is the size the surface must reserve.
+          const bounds = viewer.graph && viewer.graph.getGraphBounds ? viewer.graph.getGraphBounds() : null
+          const scale = viewer.graph && viewer.graph.view ? viewer.graph.view.scale : 1
+          if (bounds !== null && bounds.width > 0 && bounds.height > 0) {
+            width = Math.ceil(bounds.width * scale) + 8
+            height = Math.ceil(bounds.height * scale) + 8
+          } else {
+            width = STAGE_WIDTH
+            height = STAGE_HEIGHT
+          }
+        }
+        const svg = drawn.cloneNode(true)
+        svg.removeAttribute('width')
+        svg.removeAttribute('height')
+        svg.style.cssText =
+          'display:block;width:' + width + 'px;height:' + height + 'px;transform-origin:0 0;user-select:none'
+        return { svg, width, height }
+      } finally {
+        stage.remove()
+      }
+    }
+
+    /** One one-page document rendered to an SVG, or its loading/failure state. */
+    function useDiagramSvg(xml) {
+      const [rendered, setRendered] = React.useState({ kind: 'loading' })
+      const source = typeof xml === 'string' ? xml : null
+      React.useEffect(() => {
+        let active = true
+        setRendered({ kind: 'loading' })
+        if (source === null) return undefined
+        void diagramSvgOf(source).then(
+          result => { if (active) setRendered({ kind: 'ready', ...result }) },
+          () => { if (active) setRendered({ kind: 'failed' }) },
+        )
+        return () => { active = false }
+      }, [source])
+      return rendered
+    }
+
+    /** The pages of one preview document, or its loading/failure state. */
+    function useDiagramPages(xml, editorUrl) {
+      const [pages, setPages] = React.useState({ kind: 'loading' })
+      const source = typeof xml === 'string' ? xml : null
+      const address = editorUrl ?? ''
+      React.useEffect(() => {
+        let active = true
+        setPages({ kind: 'loading' })
+        void (async () => {
+          const documentXml = source ?? (await xmlOfEditorUrl(address))
+          if (documentXml === null) throw new Error('drawio: no document in this link')
+          return await pagesOfXml(documentXml)
+        })().then(
+          list => { if (active) setPages({ kind: 'ready', pages: list }) },
+          () => { if (active) setPages({ kind: 'failed' }) },
+        )
+        return () => { active = false }
+      }, [source, address])
+      return pages
+    }
+
+    const zoomStyles = {
+      frame: {
+        position: 'absolute',
+        inset: 0,
+        overflow: 'auto',
+        cursor: 'grab',
+        background: 'var(--dsw-alias-bg-layer-2)',
+        touchAction: 'none',
+      },
+      surface: { position: 'relative', margin: '12px auto' },
+      tools: { position: 'absolute', right: 8, bottom: 8, display: 'flex', gap: 6, zIndex: 2 },
+      group: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 4,
+        padding: 2,
+        borderRadius: 'calc(var(--dsw-radius-sm) + 2px)',
+        background: 'var(--dsw-alias-bg-layer-1)',
+        border: '1px solid var(--dsw-alias-border-l2)',
+      },
+      counter: {
+        minWidth: 26,
+        textAlign: 'center',
+        fontSize: 11,
+        lineHeight: 1,
+        color: 'var(--dsw-alias-label-secondary)',
+      },
+      button: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minWidth: 26,
+        height: 26,
+        padding: '0 6px',
+        border: '1px solid var(--dsw-alias-border-l2)',
+        borderRadius: 'var(--dsw-radius-sm)',
+        background: 'var(--dsw-alias-bg-layer-1)',
+        color: 'var(--dsw-alias-label-secondary)',
+        fontSize: 12,
+        lineHeight: 1,
+        cursor: 'pointer',
+      },
+    }
+
+    /**
+     * The rendered document in a scrollable surface the user zooms and pans.
+     *
+     * The surface is sized document × scale, so the scroll range covers every
+     * pixel of the drawing: the frame is the only clipper, and its scrollbars
+     * reach both ends. A zoom keeps the point under the pointer steady; Fit
+     * returns to the whole drawing and re-fits when the pane resizes.
+     */
+    function ZoomSurface({ rendered, style, labels, pagerInfo }) {
+      const frameRef = React.useRef(null)
+      const surfaceRef = React.useRef(null)
+      const viewRef = React.useRef({ scale: 1, width: rendered.width, height: rendered.height, fitted: true })
+
+      const apply = React.useCallback((next, anchor) => {
+        const frame = frameRef.current
+        const surface = surfaceRef.current
+        if (frame === null || surface === null) return
+        const view = viewRef.current
+        const box = frame.getBoundingClientRect()
+        const point = anchor === undefined ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : anchor
+        const held = {
+          x: (point.x - box.left + frame.scrollLeft) / view.scale,
+          y: (point.y - box.top + frame.scrollTop) / view.scale,
+        }
+        const scale = Math.min(8, Math.max(0.05, next))
+        view.scale = scale
+        surface.style.width = view.width * scale + 'px'
+        surface.style.height = view.height * scale + 'px'
+        const svg = surface.firstElementChild
+        if (svg !== null) svg.style.transform = 'scale(' + scale + ')'
+        frame.scrollLeft = held.x * scale - (point.x - box.left)
+        frame.scrollTop = held.y * scale - (point.y - box.top)
+      }, [])
+
+      const fit = React.useCallback(() => {
+        const frame = frameRef.current
+        if (frame === null) return
+        const view = viewRef.current
+        view.fitted = true
+        // The 24px is the surface's own gutter: at fit the drawing never sits
+        // against the frame's edge, so its outer border stays readable.
+        const width = Math.max(32, frame.clientWidth - 24)
+        const height = Math.max(32, frame.clientHeight - 24)
+        apply(Math.min(width / view.width, height / view.height))
+        frame.scrollLeft = 0
+        frame.scrollTop = 0
+      }, [apply])
+
+      const zoomBy = React.useCallback(factor => {
+        viewRef.current.fitted = false
+        apply(viewRef.current.scale * factor)
+      }, [apply])
+
+      React.useEffect(() => {
+        const surface = surfaceRef.current
+        if (surface === null) return undefined
+        const view = viewRef.current
+        view.width = rendered.width
+        view.height = rendered.height
+        view.scale = 1
+        view.fitted = true
+        surface.innerHTML = ''
+        surface.appendChild(rendered.svg.cloneNode(true))
+        fit()
+        if (typeof ResizeObserver !== 'function') return undefined
+        const observer = new ResizeObserver(() => { if (viewRef.current.fitted) fit() })
+        observer.observe(surface.parentElement)
+        return () => observer.disconnect()
+      }, [rendered, fit])
+
+      // Wheel zoom needs a non-passive listener, and React installs its own as
+      // passive, so the shortcut is bound natively here. A plain wheel still
+      // scrolls the frame, which is what a trackpad expects.
+      React.useEffect(() => {
+        const frame = frameRef.current
+        if (frame === null) return undefined
+        const onWheel = event => {
+          if (!event.ctrlKey && !event.metaKey) return
+          event.preventDefault()
+          viewRef.current.fitted = false
+          apply(viewRef.current.scale * (event.deltaY < 0 ? 1.12 : 1 / 1.12), { x: event.clientX, y: event.clientY })
+        }
+        frame.addEventListener('wheel', onWheel, { passive: false })
+        return () => frame.removeEventListener('wheel', onWheel)
+      }, [apply])
+
+      const drag = React.useRef(null)
+      const onPointerDown = event => {
+        const frame = frameRef.current
+        if (frame === null || event.button !== 0) return
+        drag.current = { x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop }
+        if (typeof frame.setPointerCapture === 'function') frame.setPointerCapture(event.pointerId)
+        frame.style.cursor = 'grabbing'
+      }
+      const onPointerMove = event => {
+        const frame = frameRef.current
+        const held = drag.current
+        if (frame === null || held === null) return
+        frame.scrollLeft = held.left - (event.clientX - held.x)
+        frame.scrollTop = held.top - (event.clientY - held.y)
+      }
+      const endDrag = event => {
+        const frame = frameRef.current
+        drag.current = null
+        if (frame === null) return
+        if (typeof frame.hasPointerCapture === 'function' && frame.hasPointerCapture(event.pointerId)) {
+          frame.releasePointerCapture(event.pointerId)
+        }
+        frame.style.cursor = 'grab'
+      }
+
+      const tool = (text, label, onClick) =>
+        h('button', { type: 'button', title: label, 'aria-label': label, onClick, style: zoomStyles.button }, text)
+
+      // A one-page document has nothing to page: the control appears only when
+      // the file holds more than one page, so a single-page preview stays bare.
+      const pager = pagerInfo === null || pagerInfo === undefined
+        ? null
+        : h('div', { style: zoomStyles.group },
+            tool('\u2039', labels.prevPage(), pagerInfo.prev),
+            h('span', { style: zoomStyles.counter }, (pagerInfo.index + 1) + '/' + pagerInfo.total),
+            tool('\u203A', labels.nextPage(), pagerInfo.next),
+          )
+
+      return h(
+        'div',
+        { style: { position: 'relative', ...style } },
+        h(
+          'div',
+          {
+            ref: frameRef,
+            style: zoomStyles.frame,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp: endDrag,
+            onPointerCancel: endDrag,
+            onPointerLeave: event => { if (drag.current !== null) endDrag(event) },
+          },
+          h('div', { ref: surfaceRef, style: zoomStyles.surface }),
+        ),
+        h('div', { style: zoomStyles.tools },
+          pager,
+          h('div', { style: zoomStyles.group },
+            tool('\u2212', labels.zoomOut(), () => zoomBy(1 / 1.25)),
+            tool(labels.fit(), labels.fit(), () => fit()),
+            tool('+', labels.zoomIn(), () => zoomBy(1.25)),
+          ),
+        ),
+      )
+    }
+
+    /**
+     * One diagram preview: the same-page surface when the viewer script runs,
+     * and the framed viewer when it does not (offline, or a policy that blocks
+     * the script). The fallback keeps the previous behaviour rather than
+     * leaving a hole where a diagram should be.
+     */
+    function DiagramView({ xml, editorUrl, title, labels, status, style }) {
+      const pages = useDiagramPages(xml, editorUrl)
+      const [index, setIndex] = React.useState(0)
+      const total = pages.kind === 'ready' ? pages.pages.length : 0
+      const settled = total > 0 ? Math.min(index, total - 1) : 0
+      const page = total > 0 ? pages.pages[settled] : null
+      const rendered = useDiagramSvg(page === null ? null : page.xml)
+      // A new document starts at its first page rather than at the old index.
+      React.useEffect(() => { setIndex(0) }, [pages])
+      if (rendered.kind === 'ready') {
+        return h(ZoomSurface, {
+          rendered,
+          style,
+          labels,
+          pagerInfo: total > 1
+            ? {
+                index: settled,
+                total,
+                prev: () => setIndex(value => (value - 1 + total) % total),
+                next: () => setIndex(value => (value + 1) % total),
+              }
+            : null,
+        })
+      }
+      if (rendered.kind === 'loading') {
+        return h('p', { style: { ...styles.previewLine, minHeight: 120 } }, status.loading)
+      }
+      const viewerUrl = typeof editorUrl === 'string' ? viewerUrlOf(editorUrl) : null
+      if (viewerUrl === null) return h('p', { style: styles.previewLine }, status.failed)
+      return h(FittedFrame, { src: viewerUrl, title, ...FRAME_PROPS, style: { height: '100%', minHeight: 240, ...style } })
+    }
+
+    /**
+     * A framed draw.io viewer that survives a resized slot.
+     *
+     * The viewer fits the page exactly once, when its frame first gets a
+     * measurable box, and never re-fits: `lightboxFit()` runs on the container's
+     * first 0 -> non-zero layout, and the viewer's own resize path returns early
+     * for viewer graphs. A frame mounted at a box that later changes width or
+     * height therefore keeps the old scale; the oversized canvas is centred and
+     * the page's left edge falls outside the frame. The dialog already avoided
+     * this by holding the frame back until its slot had a size and reloading it
+     * when the slot changed; the card, the turn panel and the Sidebar preview
+     * need the same treatment, so they share this component.
+     *
+     * `style` sizes the measured slot (the frame fills it). The iframe mounts
+     * only when that slot is at least 2px in both directions, and a later size
+     * change replaces it after a short settle, so the viewer runs its one-shot
+     * fit against the box it will actually have. The 12px left inset cancels
+     * the 10px shift draw.io's own diagram container adds, so a zoomed view can
+     * still be scrolled far enough to show the page's left edge.
+     */
+    function FittedFrame({ src, title, style, loading, ...frameProps }) {
+      const slot = React.useRef(null)
+      const [measured, setMeasured] = React.useState(false)
+      const [generation, setGeneration] = React.useState(0)
+
+      React.useEffect(() => {
+        const node = slot.current
+        if (node === null) return undefined
+        let size = null
+        let timer
+        const settle = next => {
+          if (size === null) {
+            size = next
+            setMeasured(true)
+            return
+          }
+          if (Math.abs(next.width - size.width) < 2 && Math.abs(next.height - size.height) < 2) return
+          size = next
+          clearTimeout(timer)
+          // A splitter drag changes the box on every frame; rebuild the frame
+          // once it comes to rest instead of restarting the viewer throughout.
+          timer = setTimeout(() => setGeneration(value => value + 1), 250)
+        }
+        if (typeof ResizeObserver === 'function') {
+          // The observer reports the current box once on observe(), so a slot
+          // that is already laid out mounts the frame on the next callback.
+          const observer = new ResizeObserver(() => {
+            const rect = node.getBoundingClientRect()
+            if (rect.width < 2 || rect.height < 2) return
+            settle(rect)
+          })
+          observer.observe(node)
+          return () => {
+            clearTimeout(timer)
+            observer.disconnect()
+          }
+        }
+        // No ResizeObserver: mount as soon as the box has a size, but a later
+        // resize cannot rebuild the frame.
+        const measure = () => {
+          const next = node.getBoundingClientRect()
+          if (next.width < 2 || next.height < 2) return false
+          settle(next)
+          return true
+        }
+        if (measure()) return undefined
+        const schedule = typeof requestAnimationFrame === 'function'
+          ? requestAnimationFrame
+          : callback => setTimeout(callback, 16)
+        let handle = schedule(function poll() { if (!measure()) handle = schedule(poll) })
+        return () => clearTimeout(handle)
+      }, [])
+
+      return h(
+        'div',
+        {
+          ref: slot,
+          style: {
+            position: 'relative',
+            width: '100%',
+            boxSizing: 'border-box',
+            paddingLeft: 12,
+            overflow: 'hidden',
+            background: 'var(--dsw-alias-bg-layer-2)',
+            ...style,
+          },
+        },
+        measured
+          ? h('iframe', {
+              key: generation,
+              src,
+              title,
+              loading,
+              ...frameProps,
+              style: { display: 'block', width: '100%', height: '100%', border: 'none' },
+            })
+          : null,
+      )
+    }
+
     function Header({ editorUrl, labels }) {
       return h(
         'div',
@@ -417,19 +1009,19 @@ window.__ModuleLoader__.load({
         )
       }
       const editorUrl = editorUrlOf(textOf(block))
-      const viewerUrl = editorUrl === null ? null : viewerUrlOf(editorUrl)
-      if (viewerUrl === null) {
+      if (editorUrl === null) {
         return h('div', { style: styles.card }, h(Header, { labels }), h('div', { style: styles.note }, labels.noUrl()))
       }
       return h(
         'div',
         { style: styles.card },
         h(Header, { editorUrl, labels }),
-        h('iframe', {
-          src: viewerUrl,
+        h(DiagramView, {
+          editorUrl,
           title: labels.title(),
-          ...FRAME_PROPS,
-          style: { ...styles.frame, height: 340 },
+          labels,
+          status: { loading: labels.pending(), failed: labels.failed() },
+          style: { height: 340 },
         }),
       )
     }
@@ -552,61 +1144,6 @@ window.__ModuleLoader__.load({
         return () => window.removeEventListener('keydown', onKey)
       }, [modal])
 
-      // draw.io's viewer fits the page exactly once, when it loads, to the box it
-      // measures then — and never again. So the frame must not exist until the
-      // dialog has a real box: an iframe loaded while its slot is still 0×0 keeps
-      // a 100% zoom that neither the browser nor the viewer ever revisits, which
-      // is the page sitting oversized in the dialog with both sides cut off.
-      // Once the frame is up, a box that changes size (a sidebar opening, a window
-      // resize) reloads it for the same reason.
-      const [ready, setReady] = React.useState(false)
-      const [frameKey, setFrameKey] = React.useState(0)
-      const frameBox = React.useRef(null)
-
-      React.useEffect(() => {
-        if (!modal) {
-          setReady(false)
-          return undefined
-        }
-        const measurable = () => {
-          const node = frameBox.current
-          if (node === null) return false
-          const rect = node.getBoundingClientRect()
-          if (rect.width < 2 || rect.height < 2) return false
-          setReady(true)
-          return true
-        }
-        if (measurable()) return undefined
-        const schedule = typeof requestAnimationFrame === 'function'
-          ? requestAnimationFrame
-          : callback => setTimeout(callback, 16)
-        const cancel = typeof cancelAnimationFrame === 'function'
-          ? cancelAnimationFrame
-          : clearTimeout
-        let handle = schedule(function poll() { if (!measurable()) handle = schedule(poll) })
-        return () => cancel(handle)
-      }, [modal])
-
-      React.useEffect(() => {
-        if (!ready) return undefined
-        const node = frameBox.current
-        if (node === null || typeof ResizeObserver !== 'function') return undefined
-        let size = node.getBoundingClientRect()
-        let timer
-        const observer = new ResizeObserver(() => {
-          const next = node.getBoundingClientRect()
-          if (Math.abs(next.width - size.width) < 2 && Math.abs(next.height - size.height) < 2) return
-          size = next
-          clearTimeout(timer)
-          timer = setTimeout(() => setFrameKey(key => key + 1), 250)
-        })
-        observer.observe(node)
-        return () => {
-          clearTimeout(timer)
-          observer.disconnect()
-        }
-      }, [ready])
-
       const title = total > 1 ? `${labels.title()} ${labels.index(index, total)}` : labels.title()
 
       const row = h(
@@ -653,7 +1190,13 @@ window.__ModuleLoader__.load({
           ? h(
               'div',
               { style: barStyles.body },
-              h('iframe', { src: diagram.viewerUrl, title, ...FRAME_PROPS, style: { ...styles.frame, height: 380 } }),
+              h(DiagramView, {
+                editorUrl: diagram.editorUrl,
+                title,
+                labels,
+                status: { loading: labels.pending(), failed: labels.failed() },
+                style: { height: 380 },
+              }),
             )
           : null,
         modal
@@ -685,26 +1228,16 @@ window.__ModuleLoader__.load({
                     h(CloseIcon, {}),
                   ),
                 ),
-                h(
-                  'div',
-                  {
-                    ref: frameBox,
-                    style: { flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' },
-                  },
-                  ready
-                    ? h('iframe', {
-                        key: frameKey,
-                        src: diagram.viewerUrl,
-                        title,
-                        ...FRAME_PROPS,
-                        // The dialog is user-initiated and covers the viewport, so
-                        // lazy loading buys nothing and can start the viewer before
-                        // its slot has a size.
-                        loading: 'eager',
-                        style: { display: 'block', width: '100%', height: '100%', border: 'none' },
-                      })
-                    : null,
-                ),
+                // The dialog is user-initiated and covers the viewport, so lazy
+                // loading buys nothing here; the shared frame still waits for a
+                // real box and rebuilds itself if that box changes.
+                h(DiagramView, {
+                  editorUrl: diagram.editorUrl,
+                  title,
+                  labels,
+                  status: { loading: labels.pending(), failed: labels.failed() },
+                  style: { flex: 1, minHeight: 0 },
+                }),
               ),
             )
           : null,
@@ -753,8 +1286,8 @@ window.__ModuleLoader__.load({
         }
         let active = true
         void drawioUrlsOfXml(xml).then(
-          urls => { if (active) setBuilt({ xml, url: urls === null ? null : urls.viewer }) },
-          () => { if (active) setBuilt({ xml, url: null }) },
+          urls => { if (active) setBuilt({ xml, url: urls === null ? null : urls.viewer, editor: urls === null ? null : urls.editor }) },
+          () => { if (active) setBuilt({ xml, url: null, editor: null }) },
         )
         return () => { active = false }
       }, [xml])
@@ -774,13 +1307,14 @@ window.__ModuleLoader__.load({
       if (built === undefined || built.xml !== xml) {
         return h('p', { style: styles.previewLine }, labels.loading())
       }
-      if (built.url === null) return unsupported
-      return h('iframe', {
-        src: built.url,
+      return h(DiagramView, {
+        xml,
+        editorUrl: built.editor,
         // Two `.drawio` tabs would otherwise share one accessible name.
         title: name === null ? labels.frame() : name + ' — ' + labels.frame(),
-        ...FRAME_PROPS,
-        style: { ...styles.frame, height: '100%', minHeight: 240 },
+        labels,
+        status: { loading: labels.loading(), failed: labels.failed() },
+        style: { height: '100%', minHeight: 240 },
       })
     }
 

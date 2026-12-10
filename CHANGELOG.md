@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Every diagram preview — the conversation card, the turn panel, the Sidebar
+  document tab and its window dialog — now renders the document in this page with
+  draw.io's viewer script and keeps only the resulting SVG, instead of framing
+  `viewer.diagrams.net`. Zoom, pan and fit belong to the plugin: the surface is
+  sized document × scale, so every corner of the drawing is a scroll position. The
+  framed viewer sized a scroll canvas of its own and shifted it inside the frame,
+  which left the top-left strip of a zoomed page unreachable.
+- Each preview carries its own controls: `−`, **Fit**, `+`, drag to pan and
+  Ctrl+wheel to zoom. The framed viewer stays as the fallback when the viewer
+  script cannot be loaded, so an offline profile still shows a diagram.
+- A multi-page document is paged in place: `‹ 1/3 ›` beside the zoom controls,
+  and only when the file holds more than one page. Pages stored compressed inside
+  `<diagram>` are inflated the same way a share link's fragment is, so an editor
+  saved file pages exactly like an exported one.
+
 ## 0.3.2 — 2026-12-08
 
 ### Added
