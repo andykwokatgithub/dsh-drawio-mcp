@@ -155,9 +155,9 @@ registration 走 `ctx.inject(['uiConversation'], …)` 而不是在 `apply` 里
 每个角都对应一个滚动位置。那颗按钮在「整图适应」与「真实像素」之间互切：viewer 是
 在自己的舞台上绘制 SVG 的，所以 1:1 取的是那个舞台倍率的倒数，而不是倍率 1。文件
 不需要经 Host 往返。多页 `<mxfile>` 会保留每一页与页名，并在缩放控件旁显示
-`‹ 1/3 ›`；存在 `<diagram>` 里以压缩形式保存的页，也按分享链接片段的同一套方式
-解压。viewer 脚本加载不到时，回退为用压缩片段内嵌 `viewer.diagrams.net`，那时翻页
-用 viewer 自带的导航。
+`‹ 1/3 ›`：点页数本身会展开页名列表，当前页高亮。存在 `<diagram>` 里以压缩形式
+保存的页，也按分享链接片段的同一套方式解压。viewer 脚本加载不到时，回退为用压缩
+片段内嵌 `viewer.diagrams.net`，那时翻页用 viewer 自带的导航。
 
 一条 keyed 的 `sidebar.right.tab.document.action`——同样的片段，指向
 `app.diagrams.net`——把 **在 draw.io 中打开** 放在工具栏刷新按钮之前，那里可以整窗

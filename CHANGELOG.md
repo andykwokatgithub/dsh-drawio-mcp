@@ -20,9 +20,11 @@
   fallback when the viewer script cannot be loaded, so an offline profile still
   shows a diagram.
 - A multi-page document is paged in place: `‹ 1/3 ›` beside the zoom controls,
-  and only when the file holds more than one page. Pages stored compressed inside
-  `<diagram>` are inflated the same way a share link's fragment is, so an editor
-  saved file pages exactly like an exported one.
+  and only when the file holds more than one page. The count itself opens the
+  page list — a narrow pane cannot afford a second entry point beside two
+  steppers — and closes on a click elsewhere or Escape. Pages stored compressed
+  inside `<diagram>` are inflated the same way a share link's fragment is, so an
+  editor-saved file pages exactly like an exported one.
 
 ## 0.3.2 — 2026-12-08
 

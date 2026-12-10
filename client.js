@@ -44,6 +44,7 @@ window.__ModuleLoader__.load({
           fit: '适应',
           prevPage: '上一页',
           nextPage: '下一页',
+          pages: '页面',
         },
         preview: {
           // The selector beside it lists modes, so this names the mode and the
@@ -59,6 +60,7 @@ window.__ModuleLoader__.load({
           fit: '适应',
           prevPage: '上一页',
           nextPage: '下一页',
+          pages: '页面',
         },
       },
       en: {
@@ -79,6 +81,7 @@ window.__ModuleLoader__.load({
           fit: 'Fit',
           prevPage: 'Previous page',
           nextPage: 'Next page',
+          pages: 'Pages',
         },
         preview: {
           title: 'Diagram',
@@ -92,6 +95,7 @@ window.__ModuleLoader__.load({
           fit: 'Fit',
           prevPage: 'Previous page',
           nextPage: 'Next page',
+          pages: 'Pages',
         },
       },
     }
@@ -149,6 +153,7 @@ window.__ModuleLoader__.load({
         fit: () => fill('fit'),
         prevPage: () => fill('prevPage'),
         nextPage: () => fill('nextPage'),
+        pages: () => fill('pages'),
       }
     }
 
@@ -167,6 +172,7 @@ window.__ModuleLoader__.load({
         fit: () => fill('fit'),
         prevPage: () => fill('prevPage'),
         nextPage: () => fill('nextPage'),
+        pages: () => fill('pages'),
       }
     }
 
@@ -677,12 +683,36 @@ window.__ModuleLoader__.load({
         background: 'var(--dsw-alias-bg-layer-1)',
         border: '1px solid var(--dsw-alias-border-l2)',
       },
-      counter: {
-        minWidth: 26,
-        textAlign: 'center',
-        fontSize: 11,
-        lineHeight: 1,
-        color: 'var(--dsw-alias-label-secondary)',
+      list: {
+        position: 'absolute',
+        bottom: 'calc(100% + 6px)',
+        left: 0,
+        minWidth: 128,
+        maxWidth: 220,
+        maxHeight: 240,
+        overflowY: 'auto',
+        padding: 4,
+        background: 'var(--dsw-alias-bg-layer-1)',
+        border: '1px solid var(--dsw-alias-border-l2)',
+        borderRadius: 'var(--dsw-radius-sm)',
+        boxShadow: 'var(--dsw-elevation-prominent)',
+        zIndex: 3,
+      },
+      listItem: {
+        display: 'block',
+        width: '100%',
+        boxSizing: 'border-box',
+        padding: '4px 8px',
+        border: 'none',
+        borderRadius: 4,
+        color: 'var(--dsw-alias-label-primary)',
+        fontSize: 12,
+        lineHeight: 1.4,
+        textAlign: 'left',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        cursor: 'pointer',
       },
       button: {
         display: 'inline-flex',
@@ -831,6 +861,28 @@ window.__ModuleLoader__.load({
       }, [apply])
 
       const drag = React.useRef(null)
+      const pagerRef = React.useRef(null)
+      const [listOpen, setListOpen] = React.useState(false)
+      const pageIndex = pagerInfo === null || pagerInfo === undefined ? -1 : pagerInfo.index
+
+      // The list closes on a click anywhere else and on Escape, and it collapses
+      // when the page moves under it, so it never describes a page already gone.
+      React.useEffect(() => {
+        if (!listOpen) return undefined
+        const onPointerDown = event => {
+          const node = pagerRef.current
+          if (node !== null && !node.contains(event.target)) setListOpen(false)
+        }
+        const onKeyDown = event => { if (event.key === 'Escape') setListOpen(false) }
+        document.addEventListener('pointerdown', onPointerDown, true)
+        document.addEventListener('keydown', onKeyDown)
+        return () => {
+          document.removeEventListener('pointerdown', onPointerDown, true)
+          document.removeEventListener('keydown', onKeyDown)
+        }
+      }, [listOpen])
+      React.useEffect(() => { setListOpen(false) }, [pageIndex])
+
       const onPointerDown = event => {
         const frame = frameRef.current
         if (frame === null || event.button !== 0) return
@@ -858,6 +910,21 @@ window.__ModuleLoader__.load({
       const tool = (text, label, onClick) =>
         h('button', { type: 'button', title: label, 'aria-label': label, onClick, style: zoomStyles.button }, text)
 
+      // A caret inside the page control, drawn here rather than taken from the
+      // player's own icons: at 8px a font glyph thins out or drifts off-centre.
+      const caret = h(
+        'svg',
+        { width: 8, height: 8, viewBox: '0 0 8 8', 'aria-hidden': true, focusable: 'false', style: { display: 'block', opacity: 0.65 } },
+        h('path', {
+          d: 'M1.5 3 L4 5.5 L6.5 3',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.2,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+      )
+
       // The middle control is one button for the two preset views: at Fit it
       // offers the drawing's real pixel size, anywhere else it offers Fit back.
       const toggleLabel = mode === 'fit' ? labels.actualSize() : labels.fit()
@@ -868,12 +935,55 @@ window.__ModuleLoader__.load({
 
       // A one-page document has nothing to page: the control appears only when
       // the file holds more than one page, so a single-page preview stays bare.
+      // The count itself is the third control — a narrow pane cannot afford a
+      // second entry point next to two steppers that already do the same thing.
       const pager = pagerInfo === null || pagerInfo === undefined
         ? null
-        : h('div', { style: zoomStyles.group },
+        : h('div', { ref: pagerRef, style: { ...zoomStyles.group, position: 'relative' } },
             tool('\u2039', labels.prevPage(), pagerInfo.prev),
-            h('span', { style: zoomStyles.counter }, (pagerInfo.index + 1) + '/' + pagerInfo.total),
+            h(
+              'button',
+              {
+                type: 'button',
+                title: labels.pages(),
+                'aria-label': labels.pages(),
+                'aria-haspopup': 'listbox',
+                'aria-expanded': listOpen,
+                onClick: () => setListOpen(value => !value),
+                style: { ...zoomStyles.button, gap: 3, padding: '0 5px' },
+              },
+              h('span', null, (pagerInfo.index + 1) + '/' + pagerInfo.total),
+              caret,
+            ),
             tool('\u203A', labels.nextPage(), pagerInfo.next),
+            listOpen
+              ? h(
+                  'div',
+                  { style: zoomStyles.list, role: 'listbox', 'aria-label': labels.pages() },
+                  pagerInfo.items.map((name, position) =>
+                    h(
+                      'button',
+                      {
+                        key: position,
+                        type: 'button',
+                        role: 'option',
+                        'aria-selected': position === pagerInfo.index,
+                        onClick: () => {
+                          setListOpen(false)
+                          pagerInfo.go(position)
+                        },
+                        style: {
+                          ...zoomStyles.listItem,
+                          background: position === pagerInfo.index
+                            ? 'var(--dsw-alias-interactive-bg-hover)'
+                            : 'transparent',
+                        },
+                      },
+                      (position + 1) + '. ' + (name === '' ? labels.pages() + ' ' + (position + 1) : name),
+                    ),
+                  ),
+                )
+              : null,
           )
 
       return h(
@@ -927,8 +1037,10 @@ window.__ModuleLoader__.load({
             ? {
                 index: settled,
                 total,
+                items: pages.pages.map(entry => entry.name ?? ''),
                 prev: () => setIndex(value => (value - 1 + total) % total),
                 next: () => setIndex(value => (value + 1) % total),
+                go: position => setIndex(position),
               }
             : null,
         })

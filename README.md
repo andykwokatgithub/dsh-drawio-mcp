@@ -169,8 +169,9 @@ then ours — `−`, a **Fit / 1:1** toggle, `+`, drag to pan, wheel to zoom —
 because the surface is exactly document × scale, every corner of the drawing is a
 scroll position. The toggle alternates between the whole drawing and its real
 pixel size: the viewer draws on a stage of its own, so 1:1 is that stage scale
-inverted, not scale 1. The file never needs a Host round trip. A multi-page `<mxfile>` keeps
-every page and page name, and shows `‹ 1/3 ›` beside the zoom controls; a page
+inverted, not scale 1. The file never needs a Host round trip. A multi-page
+`<mxfile>` keeps every page and page name, and shows `‹ 1/3 ›` beside the zoom
+controls: the count opens a list of page names, the page on screen marked. A page
 stored compressed in its `<diagram>` is inflated the way a share link's fragment
 is. If the viewer script cannot load, the component falls back to framing
 `viewer.diagrams.net` with the compressed fragment, which pages through the
