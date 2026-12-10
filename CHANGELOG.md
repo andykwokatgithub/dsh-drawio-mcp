@@ -11,9 +11,12 @@
   sized document × scale, so every corner of the drawing is a scroll position. The
   framed viewer sized a scroll canvas of its own and shifted it inside the frame,
   which left the top-left strip of a zoomed page unreachable.
-- Each preview carries its own controls: `−`, **Fit**, `+`, drag to pan and
-  Ctrl+wheel to zoom. The framed viewer stays as the fallback when the viewer
-  script cannot be loaded, so an offline profile still shows a diagram.
+- Each preview carries its own controls: `−`, **Fit**, `+`, drag to pan, and the
+  wheel zooms at the pointer without a modifier. Two gestures stay with the
+  surrounding scroller: scrolling down while the whole drawing is already in
+  view, and a wheel at either zoom limit. The framed viewer stays as the fallback
+  when the viewer script cannot be loaded, so an offline profile still shows a
+  diagram.
 - A multi-page document is paged in place: `‹ 1/3 ›` beside the zoom controls,
   and only when the file holds more than one page. Pages stored compressed inside
   `<diagram>` are inflated the same way a share link's fragment is, so an editor

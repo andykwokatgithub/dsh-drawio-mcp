@@ -735,7 +735,8 @@ window.__ModuleLoader__.load({
         // against the frame's edge, so its outer border stays readable.
         const width = Math.max(32, frame.clientWidth - 24)
         const height = Math.max(32, frame.clientHeight - 24)
-        apply(Math.min(width / view.width, height / view.height))
+        view.fitScale = Math.min(width / view.width, height / view.height)
+        apply(view.fitScale)
         frame.scrollLeft = 0
         frame.scrollTop = 0
       }, [apply])
@@ -762,17 +763,31 @@ window.__ModuleLoader__.load({
         return () => observer.disconnect()
       }, [rendered, fit])
 
-      // Wheel zoom needs a non-passive listener, and React installs its own as
-      // passive, so the shortcut is bound natively here. A plain wheel still
-      // scrolls the frame, which is what a trackpad expects.
+      // A wheel over the diagram zooms it rather than scrolling the page: the
+      // surface is the canvas, and panning stays on drag and the scrollbars.
+      // The delta is applied proportionally, so a trackpad's small steps stay
+      // smooth while a mouse notch moves about a fifth. The listener must be
+      // non-passive — React installs its own as passive. Two gestures are handed
+      // back to the surrounding scroller instead of being trapped: a wheel at a
+      // zoom limit, and scrolling down once the whole drawing is in view, which
+      // is the card's usual state and would otherwise hold the conversation
+      // still under the pointer.
       React.useEffect(() => {
         const frame = frameRef.current
         if (frame === null) return undefined
         const onWheel = event => {
-          if (!event.ctrlKey && !event.metaKey) return
+          const delta = event.deltaMode === 1
+            ? event.deltaY * 16
+            : event.deltaMode === 2 ? event.deltaY * 400 : event.deltaY
+          if (delta === 0) return
+          const view = viewRef.current
+          const current = view.scale
+          const next = Math.min(8, Math.max(0.05, current * Math.exp(-delta * 0.0018)))
+          if (next === current) return
+          if (delta > 0 && current <= (view.fitScale ?? 0) + 0.001) return
           event.preventDefault()
-          viewRef.current.fitted = false
-          apply(viewRef.current.scale * (event.deltaY < 0 ? 1.12 : 1 / 1.12), { x: event.clientX, y: event.clientY })
+          view.fitted = false
+          apply(next, { x: event.clientX, y: event.clientY })
         }
         frame.addEventListener('wheel', onWheel, { passive: false })
         return () => frame.removeEventListener('wheel', onWheel)
