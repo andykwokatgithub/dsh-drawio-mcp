@@ -22,10 +22,17 @@ import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findDrawioCli, runDrawio } from "./normalize-via-cli.mjs";
+import { padPdfPage } from "./pdf-margin.mjs";
 
 const TIMEOUT_MS = Number(process.env.DRAWIO_PDF_TIMEOUT_MS) > 0
   ? Number(process.env.DRAWIO_PDF_TIMEOUT_MS)
   : 60000;
+
+// `--crop` leaves the drawing against all four edges. The CLI's own `-b` is
+// ignored by that combination (measured: the page box does not move), so the
+// margin is added to the finished file instead. 28 pt is a hair under 10 mm —
+// the smallest margin that still reads as one on paper.
+const MARGIN_PT = 28;
 
 // A page of a draw.io document is XML; 24 MiB is far past any real file and
 // still bounds what one request can make the CLI open.
@@ -118,7 +125,7 @@ async function convert(xml)
     // draw.io and edited instead of being a picture of one.
     await runDrawio(["-x", "-f", "pdf", "-e", "--crop", "-o", output, input], TIMEOUT_MS);
 
-    return readFileSync(output);
+    return padPdfPage(readFileSync(output), MARGIN_PT);
   }
   catch (error)
   {

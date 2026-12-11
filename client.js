@@ -1363,7 +1363,9 @@ window.__ModuleLoader__.load({
       // The fallback: a browser cannot write a PDF, only print one, so the
       // dialog is the whole of what this page can do alone. The page it prints
       // is the drawing's own size, not A4, so "save as PDF" yields the picture
-      // rather than the picture on paper.
+      // rather than the picture on paper — with the same ~10 mm of margin the
+      // CLI export adds, so the two paths produce the same sheet.
+      const PRINT_MARGIN = 37;
       const printPdf = () => {
         const picked = surfaceSvg()
         if (picked === null) return
@@ -1372,8 +1374,10 @@ window.__ModuleLoader__.load({
         if (win === null) return
         win.document.write(
           '<!doctype html><html><head><meta charset="utf-8"><title>' + fileBase() + '</title>' +
-          '<style>@page{size:' + picked.width + 'px ' + picked.height + 'px;margin:0}' +
-          'html,body{margin:0;padding:0}svg{display:block}</style></head><body>' +
+          '<style>@page{size:' + (picked.width + PRINT_MARGIN * 2) + 'px ' +
+          (picked.height + PRINT_MARGIN * 2) + 'px;margin:0}' +
+          'html,body{margin:0;padding:0}svg{display:block;margin:' + PRINT_MARGIN + 'px}' +
+          '</style></head><body>' +
           markup + '</body></html>',
         )
         win.document.close()

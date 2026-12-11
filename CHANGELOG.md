@@ -9,7 +9,12 @@
   page on screen to `/drawio/pdf`, the bundle runs `drawio -x -f pdf -e --crop`
   against a temporary copy and streams the bytes back. `--crop` keeps the page
   the drawing's own size instead of A4 (without it a wide diagram is scaled onto
-  paper), and `-e` keeps the diagram reopenable in draw.io. One export runs at a
+  paper), and `-e` keeps the diagram reopenable in draw.io. `--crop` also leaves
+  the drawing against all four edges and the CLI's `-b` is ignored by it, so the
+  finished file gets a 28 pt (~10 mm) margin instead: the page object is
+  restated with a wider `/MediaBox` and a new cross-reference stream is appended
+  to point at it — a PDF revision, not a rewrite. The print fallback uses the
+  same margin, so both paths produce the same sheet. One export runs at a
   time — the CLI is Electron and takes seconds — and the button disables itself
   with a spinner while it waits. Without draw.io Desktop the route answers
   `{ available: false }`, the button relabels itself **Print / Save as PDF**, and

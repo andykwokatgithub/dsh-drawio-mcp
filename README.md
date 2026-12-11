@@ -249,6 +249,14 @@ keeps the diagram inside the file, reopenable in draw.io. The CLI is Electron an
 one export takes seconds, so the button disables itself and spins while it waits,
 and the route runs one at a time.
 
+`--crop` also leaves the drawing hard against all four edges, and the CLI's `-b`
+is ignored when it is set. So the finished file is given a 28 pt (~10 mm) margin
+by appending a PDF revision: the page object is restated with a wider
+`/MediaBox` and a new cross-reference stream points at it. Nothing is re-rendered
+and no existing byte moves; a file whose shape is not one this can restate comes
+back unpadded rather than broken. The print fallback below uses the same margin,
+so both paths hand out the same sheet.
+
 A browser cannot write a PDF; it can only print one. When draw.io Desktop is not
 installed the route answers `{ available: false }`, the button relabels itself
 **Print / Save as PDF**, and the click opens the browser's print dialog on a page
