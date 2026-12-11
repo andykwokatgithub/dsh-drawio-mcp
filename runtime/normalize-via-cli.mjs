@@ -148,9 +148,97 @@ function cacheDir()
   return dir;
 }
 
-function cacheKey(exe, type, text)
+function cacheKey(exe, version, type, text)
 {
-  return createHash("sha256").update(exe).update("\0").update(type).update("\0").update(text).digest("hex");
+  // The version is part of the key: upgrading draw.io changes what Mermaid
+  // compiles to, and a cache that ignores that keeps serving the old diagram.
+  return createHash("sha256")
+    .update(exe).update("\0").update(version).update("\0")
+    .update(type).update("\0").update(text)
+    .digest("hex");
+}
+
+let versionPromise;
+
+/**
+ * The CLI's version string, or "" when it cannot be read. Cached for the life
+ * of the process: it only changes when the user upgrades draw.io, and that
+ * comes with a restart of the server anyway.
+ *
+ * @returns {Promise<string>}
+ */
+export function drawioVersion()
+{
+  if (versionPromise !== undefined)
+  {
+    return versionPromise;
+  }
+
+  const exe = findDrawioCli();
+
+  versionPromise = exe === null
+    ? Promise.resolve("")
+    : runCapture(exe, ["-V"], 15000).then(
+        text => text.trim().split(/\r?\n/)[0] || "",
+        () => "",
+      );
+
+  return versionPromise;
+}
+
+function runCapture(exe, args, timeoutMs)
+{
+  return new Promise(function(resolve, reject)
+  {
+    let child;
+
+    try
+    {
+      child = spawn(exe, args, {
+        stdio: ["ignore", "pipe", "ignore"],
+        windowsHide: true,
+        cwd: tmpdir(),
+      });
+    }
+    catch (error)
+    {
+      reject(error);
+      return;
+    }
+
+    let text = "";
+    let settled = false;
+
+    const timer = setTimeout(function()
+    {
+      if (settled)
+      {
+        return;
+      }
+
+      settled = true;
+      killTree(child);
+      reject(new Error("timed out after " + timeoutMs + " ms"));
+    }, timeoutMs);
+
+    child.stdout.on("data", function(chunk) { text += chunk.toString(); });
+    child.on("error", function(error)
+    {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on("exit", function(code)
+    {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+
+      if (code === 0) resolve(text);
+      else reject(new Error("draw.io exited with code " + code));
+    });
+  });
 }
 
 /**
@@ -180,6 +268,7 @@ export async function normalizeToXml(text, type)
     return null;
   }
 
+  const version = await drawioVersion();
   const dir = cacheDir();
 
   if (!dir)
@@ -187,7 +276,7 @@ export async function normalizeToXml(text, type)
     return null;
   }
 
-  const key = cacheKey(exe, type, text);
+  const key = cacheKey(exe, version, type, text);
   const cachedFile = join(dir, key + ".xml");
 
   if (existsSync(cachedFile))
@@ -244,7 +333,9 @@ async function convert(exe, text, type, dir, cachedFile)
 
   try
   {
-    await run(exe, ["--user-data-dir=" + profile, "--disable-gpu", "-x", "-f", "xml", "-o", output, input], TIMEOUT_MS);
+    // -u keeps the XML uncompressed: one less layer to decode, and the result
+    // stays readable when someone has to inspect it.
+    await run(exe, ["--user-data-dir=" + profile, "--disable-gpu", "-x", "-f", "xml", "-u", "-o", output, input], TIMEOUT_MS);
   }
   catch (error)
   {

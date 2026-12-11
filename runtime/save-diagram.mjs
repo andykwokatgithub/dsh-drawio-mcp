@@ -22,6 +22,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { runDrawio } from "./normalize-via-cli.mjs";
+import { exportDiagram } from "./export-diagram.mjs";
 import { decompressDiagram, findPage, parseDiagrams, writePageXml } from "./node_modules/@drawio/mcp/src/pages.js";
 
 const KEEP_BACKUPS = 3;
@@ -316,17 +317,23 @@ function normalizeModel(xml)
 
 async function exportPng(filePath)
 {
-  const out = filePath + ".png";
-
   try
   {
-    await runDrawio(["-x", "-f", "png", "-e", "-s", "2", "-o", out, filePath]);
+    // overwrite: a save re-exports its own PNG; the standalone export tool is
+    // the one that refuses to overwrite.
+    const [result] = await exportDiagram({
+      filePath,
+      formats: ["png"],
+      scale: 2,
+      border: 10,
+      overwrite: true,
+    });
 
-    return { path: out, bytes: statSync(out).size };
+    return result.error ? { path: result.path, error: result.error } : { path: result.path, bytes: result.bytes };
   }
   catch (error)
   {
-    return { path: out, error: error instanceof Error ? error.message : String(error) };
+    return { path: filePath + ".png", error: error instanceof Error ? error.message : String(error) };
   }
 }
 

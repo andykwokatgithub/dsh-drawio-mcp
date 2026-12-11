@@ -259,6 +259,103 @@ const server = new Server(`,
       };`,
         `${MARK}: a page swap with no undo`,
       ],
+      [
+        `// Create the MCP server
+const server = new Server(`,
+        `// ${MARK}: export is its own tool, not a save option.
+tools.push({
+  name: "export_diagram",
+  description:
+    "Exports a saved .drawio file with the draw.io CLI: svg, png, pdf, html, xml " +
+    "or jpg. The file must exist — save_diagram writes it. SVG carries its fonts " +
+    "and the diagram XML, so it stays re-openable and looks the same on another " +
+    "machine. An existing output is kept unless overwrite=true. page / pages / " +
+    "allPages choose what a multi-page document exports; layers exports frames " +
+    "that line up. The html output is a viewer page and still loads the viewer " +
+    "script from the CDN.",
+  inputSchema:
+  {
+    type: "object",
+    properties:
+    {
+      path: { type: "string", description: "Existing .drawio or .xml file." },
+      format: { type: "string", enum: ["svg", "png", "pdf", "html", "xml", "jpg"], description: "Output format. Default: svg." },
+      formats: { type: "array", items: { type: "string", enum: ["svg", "png", "pdf", "html", "xml", "jpg"] }, description: "Several formats at once, e.g. svg + png + pdf." },
+      out: { type: "string", description: "Output file (one format) or directory (several)." },
+      scale: { type: "number", description: "Zoom factor." },
+      border: { type: "number", description: "Border around the diagram." },
+      transparent: { type: "boolean", description: "Transparent background (png / svg)." },
+      theme: { type: "string", enum: ["dark", "light", "auto"] },
+      size: { type: "string", enum: ["diagram", "page"] },
+      page: { type: "string", description: "1-based page index." },
+      pages: { type: "string", description: "Page range such as \\"1..3\\" (pdf / json)." },
+      allPages: { type: "boolean" },
+      layers: { type: "string", description: "Comma separated layer indexes; frames keep the same bounds." },
+      overwrite: { type: "boolean", description: "Default false: an existing output is kept." },
+    },
+    required: ["path"],
+  },
+});
+
+// Create the MCP server
+const server = new Server(`,
+        `${MARK}: export is its own tool`,
+      ],
+      [
+        '    if (name === "list_pages" || name === "get_page" || name === "set_page")',
+        `    // ${MARK}: the export half of the save path.
+    if (name === "export_diagram")
+    {
+      try
+      {
+        const exporter = await import(
+          new URL("../../../../export-diagram.mjs", import.meta.url).href);
+        const outputs = await exporter.exportDiagram({
+          filePath: args?.path,
+          formats: Array.isArray(args?.formats) ? args.formats : args?.format,
+          out: args?.out,
+          scale: args?.scale,
+          border: args?.border,
+          transparent: args?.transparent === true,
+          theme: args?.theme,
+          size: args?.size,
+          page: args?.page,
+          pages: args?.pages,
+          layers: args?.layers,
+          allPages: args?.allPages === true,
+          overwrite: args?.overwrite === true,
+        });
+
+        const lines = outputs.map(function(output)
+        {
+          return output.error
+            ? output.format + ": failed — " + output.error
+            : output.format + ": " + output.path + " (" + output.bytes + " bytes)";
+        });
+
+        return {
+          content: [{ type: "text", text: lines.join("\\n") }],
+          ...(outputs.some(function(output) { return !output.error; }) ? {} : { isError: true }),
+        };
+      }
+      catch (error)
+      {
+        return {
+          content:
+          [
+            {
+              type: "text",
+              text: "Error: " + (error instanceof Error ? error.message : String(error)),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+
+    if (name === "list_pages" || name === "get_page" || name === "set_page")`,
+        `${MARK}: the export half of the save path.`,
+      ],
     ],
   },
 ]

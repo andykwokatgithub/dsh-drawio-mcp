@@ -11,7 +11,7 @@
 把官方 [draw.io MCP 服务器](https://github.com/jgraph/drawio-mcp)（`@drawio/mcp`）
 以 stdio MCP 的形式接进 DeepSeek Harness，并把它的产出渲染在对话里：工具行里的
 内联卡片、每轮末尾的可折叠面板，以及右侧栏对已保存 `.drawio` 文件的预览。agent
-通过 `mcp__drawio__*` 下的九个工具画图；你不用离开对话就能看图，除非主动点按钮，
+通过 `mcp__drawio__*` 下的十个工具画图；你不用离开对话就能看图，除非主动点按钮，
 不会弹出浏览器标签页。
 
 **目录** · [功能](#功能) · [安装](#安装) · [快速上手](#快速上手) ·
@@ -21,7 +21,7 @@
 
 ## 功能
 
-**九个 MCP 工具。**
+**十个 MCP 工具。**
 
 | 工具 | 作用 |
 |---|---|
@@ -32,6 +32,7 @@
 | `search_shapes` | 约一万个库图形，直接返回可用的 style 字符串 |
 | `list_pages` / `get_page` / `set_page` | 按页读写本地 `.drawio` 文件 |
 | `save_diagram` | 把图表写入 `.drawio` 文件；`create`（默认）拒绝覆盖已有文件，`replace` 先备份并返回 cell 级 diff；`png` / `verify` 顺带导出与渲染验证 |
+| `export_diagram` | 用 draw.io 命令行导出 svg / png / pdf / html / xml / jpg；SVG 自带字体与图表 XML；已有输出默认保留，需显式 `overwrite` |
 
 **图表出现的三个位置。**
 
@@ -107,7 +108,7 @@ agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行�
 | `env.DRAWIO_NORMALIZE` | on | `off` 时 Mermaid 和 CSV 保持原来的 `#create=` 链接 |
 | `env.DRAWIO_CLI_TIMEOUT_MS` | `90000` | 转换超时；超时后改用原来的 `#create=` 链接 |
 
-`toolLoading` 有意保持 `eager`。八个工具的说明都很长（`open_drawio_xml` 带着整套
+`toolLoading` 有意保持 `eager`。十个工具的说明都很长（`open_drawio_xml` 带着整套
 XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频繁，每次多一趟
 `load_tools` 往返比省下的 token 更贵。
 
@@ -115,7 +116,7 @@ XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频
 
 | 现象 | 原因与处理 |
 |---|---|
-| 八个 `mcp__drawio__*` 工具不见了 | MCP 行在启动时组合。安装或升级后重启 DSH。 |
+| 十个 `mcp__drawio__*` 工具不见了 | MCP 行在启动时组合。安装或升级后重启 DSH。 |
 | DSH 日志里出现 `spawn C:\…\node.exe ENOENT` | 行的 `cwd` 指向了不存在的目录。当前版本由 bundle 自身推导；若仍有旧覆盖写死了路径，删掉那行覆盖。 |
 | 卡片显示 *非绘图文件* / *Unexpected token inside opening tag* | 图表 XML 非法（最常见是 `style` 里出现未转义的引号）。让 agent 重新输出 XML，或修正该属性。 |
 | 侧栏显示 XML 而不是图 | profile 没有侧栏文档预览包，或 `viewer.diagrams.net` 不可达。此时回退到文本视图是预期行为。 |

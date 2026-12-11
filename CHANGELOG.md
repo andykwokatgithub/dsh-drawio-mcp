@@ -4,6 +4,22 @@
 
 ### Added
 
+- `export_diagram`: export a saved `.drawio` file to svg / png / pdf / html /
+  xml / jpg through the draw.io CLI. The parameters are deliberately eight —
+  `format` (or `formats` for several at once), `out`, `scale`, `border`,
+  `transparent`, `theme`, `size`, `page` / `pages` / `allPages`, `layers` —
+  rather than the CLI's whole surface. SVG tells the CLI to embed its fonts, so
+  a shared file cannot fall back to another face, and `-e` keeps it reopenable.
+  An existing output is reported as a conflict instead of being overwritten;
+  the CLI's own `-k` was rejected for that job because it renames the file to
+  `<name>-1.svg` instead of refusing, which hands the caller a path that does
+  not match what was written.
+- The Mermaid/CSV conversion cache now includes the CLI's version (`-V`) in its
+  key: upgrading draw.io changes what Mermaid compiles to, and the old cache
+  kept serving the previous diagram. Conversions also pass `-u`, so the XML
+  comes back uncompressed.
+- `save_diagram`'s PNG export goes through `export_diagram` instead of repeating
+  the CLI call.
 - `save_diagram`, the tool that closes the delivery loop: it writes a diagram to
   a `.drawio` file, which no other tool ever did. Its defaults are conservative —
   `mode: "create"` refuses an existing file, so a guessed path cannot overwrite a
