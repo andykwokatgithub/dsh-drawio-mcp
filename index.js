@@ -42,6 +42,15 @@ export function apply(ctx) {
   // Without a Web server (a headless profile) there is nothing to serve, and
   // the Client keeps its own print dialog.
   ctx.inject(['webServer'], webCtx => {
-    webCtx.effect(() => registerPdfRoute(webCtx.webServer), 'drawio: PDF route')
+    webCtx.effect(() => {
+      // A route that cannot be claimed must not take the draw.io tools down
+      // with it: the Client reads the missing route as "print instead".
+      try {
+        return registerPdfRoute(webCtx.webServer)
+      } catch (error) {
+        console.error('drawio: the PDF route was not registered:', error)
+        return () => {}
+      }
+    }, 'drawio: PDF route')
   })
 }
