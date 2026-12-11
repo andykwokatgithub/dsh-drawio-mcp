@@ -21,6 +21,10 @@ window.__ModuleLoader__.load({
     const DRAWIO_PREVIEW = 'dsh-drawio-mcp/diagram'
     const VIEWER_ORIGIN = 'https://viewer.diagrams.net/'
     const EDITOR_ORIGIN = 'https://app.diagrams.net/'
+    const HOST_STATUS = '/drawio/status'
+    const HOST_RENDER = '/drawio/render'
+    const HOST_OPEN = '/drawio/open'
+    const HOST_OPEN_FILE = '/drawio/open-file'
 
     // Visible text goes through the Client locale service; these strings are the
     // registered dictionaries and, for a profile without that service, the
@@ -32,6 +36,10 @@ window.__ModuleLoader__.load({
           subtitle: '对话内生成 · 点开展开预览',
           edit: '在浏览器中编辑',
           download: '下载 .drawio',
+          openDesktop: '在桌面版打开',
+          opening: '正在打开…',
+          opened: '已打开',
+          openFailed: '打开失败',
           expand: '展开预览',
           collapse: '收起预览',
           modal: '以窗口查看',
@@ -56,7 +64,11 @@ window.__ModuleLoader__.load({
           loading: '正在解析图表…',
           failed: '这个文件里没有可显示的 draw.io 图表。',
           hint: '右上角的「打开方式」可以切换成纯文本。',
-          edit: '在 draw.io 中打开',
+          edit: '在浏览器中打开',
+          openDesktop: '在桌面版打开',
+          opening: '正在打开…',
+          opened: '已打开',
+          openFailed: '打开失败',
           zoomIn: '放大',
           zoomOut: '缩小',
           fit: '适应',
@@ -72,6 +84,10 @@ window.__ModuleLoader__.load({
           subtitle: 'Drawn in this conversation · expand to preview',
           edit: 'Edit in browser',
           download: 'Download .drawio',
+          openDesktop: 'Open in desktop',
+          opening: 'Opening…',
+          opened: 'Opened',
+          openFailed: 'Could not open',
           expand: 'Expand preview',
           collapse: 'Collapse preview',
           modal: 'View in window',
@@ -94,7 +110,11 @@ window.__ModuleLoader__.load({
           loading: 'Reading the diagram…',
           failed: 'This file holds no draw.io diagram to show.',
           hint: 'Use “Open with” in the toolbar to read it as text.',
-          edit: 'Open in draw.io',
+          edit: 'Open in browser',
+          openDesktop: 'Open in desktop',
+          opening: 'Opening…',
+          opened: 'Opened',
+          openFailed: 'Could not open',
           zoomIn: 'Zoom in',
           zoomOut: 'Zoom out',
           fit: 'Fit',
@@ -144,6 +164,10 @@ window.__ModuleLoader__.load({
         subtitle: () => fill('subtitle'),
         edit: () => fill('edit'),
         download: () => fill('download'),
+        openDesktop: () => fill('openDesktop'),
+        opening: () => fill('opening'),
+        opened: () => fill('opened'),
+        openFailed: () => fill('openFailed'),
         expand: () => fill('expand'),
         collapse: () => fill('collapse'),
         modal: () => fill('modal'),
@@ -176,6 +200,10 @@ window.__ModuleLoader__.load({
         failed: () => fill('failed'),
         hint: () => fill('hint'),
         edit: () => fill('edit'),
+        openDesktop: () => fill('openDesktop'),
+        opening: () => fill('opening'),
+        opened: () => fill('opened'),
+        openFailed: () => fill('openFailed'),
         actualSize: () => '1:1',
         zoomIn: () => fill('zoomIn'),
         zoomOut: () => fill('zoomOut'),
@@ -546,6 +574,65 @@ window.__ModuleLoader__.load({
       return xmlOfFragment(editorUrl.slice(index + 1))
     }
 
+    // One answer per Client: whether the Host half can render and open files
+    // with draw.io Desktop. A 404 (an older host without the routes) is a
+    // plain "no", not an error the preview should show.
+    let desktopStatusPromise
+    function desktopAvailable() {
+      if (desktopStatusPromise === undefined) {
+        desktopStatusPromise = fetch(HOST_STATUS, { headers: { accept: 'application/json' } })
+          .then(response => (response.ok ? response.json() : { available: false }))
+          .then(value => (value !== null && typeof value === 'object' && value.available === true
+            ? value
+            : { available: false }))
+          .catch(() => ({ available: false }))
+        void desktopStatusPromise.catch(() => { desktopStatusPromise = undefined })
+      }
+      return desktopStatusPromise
+    }
+
+    /**
+     * A page rendered by the Host's installed Desktop instead of the viewer
+     * script. This is the offline fallback: the same draw.io renderer that
+     * writes an exported SVG, so labels and fonts match what `export_diagram`
+     * produces. Only reached after the viewer script fails, so an online
+     * profile never pays for it.
+     */
+    async function hostDiagramSvgOf(xml) {
+      const status = await desktopAvailable()
+      if (status.available !== true) throw new Error('drawio: no desktop renderer')
+      const response = await fetch(HOST_RENDER, {
+        method: 'POST',
+        headers: { 'content-type': 'application/xml;charset=utf-8' },
+        body: xml,
+      })
+      if (!response.ok) throw new Error('drawio: the desktop render failed (' + response.status + ')')
+      const markup = await response.text()
+      const host = document.createElement('div')
+      host.innerHTML = markup
+      const root = host.querySelector('svg')
+      if (root === null) throw new Error('drawio: the desktop render produced no SVG')
+      const box = (root.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number)
+      let width = Number(root.getAttribute('width'))
+      let height = Number(root.getAttribute('height'))
+      if (!(width > 0) || !(height > 0)) {
+        if (box.length === 4 && box[2] > 0 && box[3] > 0) {
+          width = box[2]
+          height = box[3]
+        } else {
+          throw new Error('drawio: the desktop SVG has no size')
+        }
+      }
+      const svg = document.importNode(root, true)
+      svg.setAttribute('width', String(width))
+      svg.setAttribute('height', String(height))
+      // Keep the export's own inline style (color-scheme and fonts).
+      svg.style.display = 'block'
+      svg.style.transformOrigin = '0 0'
+      svg.style.userSelect = 'none'
+      return { svg, width, height, oneToOne: 1, host: true }
+    }
+
     /**
      * Every page a document holds, each as a one-page document of its own.
      *
@@ -798,7 +885,15 @@ window.__ModuleLoader__.load({
         if (source === null) return undefined
         void diagramSvgOf(source).then(
           result => { if (active) setRendered({ kind: 'ready', ...result }) },
-          () => { if (active) setRendered({ kind: 'failed' }) },
+          () => {
+            // The viewer script is the fast path (online and cached). When it
+            // is blocked or unavailable, the Host can render the same page
+            // with the installed Desktop, which keeps the preview local.
+            void hostDiagramSvgOf(source).then(
+              result => { if (active) setRendered({ kind: 'ready', ...result }) },
+              () => { if (active) setRendered({ kind: 'failed' }) },
+            )
+          },
         )
         return () => { active = false }
       }, [source])
@@ -1562,7 +1657,8 @@ window.__ModuleLoader__.load({
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     }
 
-    function DownloadLink({ editorUrl, labels }) {
+    /** One inflate per card, shared by its download and desktop actions. */
+    function useDocumentXml(editorUrl) {
       const [xml, setXml] = React.useState(undefined)
       React.useEffect(() => {
         if (typeof editorUrl !== 'string') {
@@ -1577,6 +1673,23 @@ window.__ModuleLoader__.load({
         )
         return () => { active = false }
       }, [editorUrl])
+      return xml
+    }
+
+    function useDesktopStatus() {
+      const [status, setStatus] = React.useState(null)
+      React.useEffect(() => {
+        let active = true
+        void desktopAvailable().then(
+          value => { if (active) setStatus(value) },
+          () => { if (active) setStatus({ available: false }) },
+        )
+        return () => { active = false }
+      }, [])
+      return status
+    }
+
+    function DownloadButton({ xml, labels }) {
       if (xml === null) return null
       if (xml === undefined) {
         // Reserve the label's width while the fragment is inflated, so the
@@ -1596,19 +1709,75 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function OpenDesktopButton({ xml, labels }) {
+      const status = useDesktopStatus()
+      const [phase, setPhase] = React.useState('idle')
+      const [reason, setReason] = React.useState('')
+      if (status === null || status.available !== true || typeof xml !== 'string') return null
+      const label = phase === 'opening'
+        ? labels.opening()
+        : phase === 'opened'
+          ? labels.opened()
+          : phase === 'failed'
+            ? labels.openFailed()
+            : labels.openDesktop()
+      const open = async () => {
+        setPhase('opening')
+        setReason('')
+        try {
+          const response = await fetch(HOST_OPEN, {
+            method: 'POST',
+            headers: { 'content-type': 'application/xml;charset=utf-8' },
+            body: xml,
+          })
+          if (!response.ok) {
+            let message = 'HTTP ' + response.status
+            try {
+              const body = await response.json()
+              if (body !== null && typeof body.error === 'string') message = body.error
+            } catch {
+              // A non-JSON error body keeps the status code.
+            }
+            throw new Error(message)
+          }
+          setPhase('opened')
+        } catch (error) {
+          setReason(error instanceof Error ? error.message : String(error))
+          setPhase('failed')
+        }
+      }
+      return h(
+        'button',
+        {
+          type: 'button',
+          style: { ...styles.headButton, cursor: phase === 'opening' ? 'default' : 'pointer' },
+          title: phase === 'failed' ? reason : labels.openDesktop(),
+          'aria-label': label,
+          'aria-busy': phase === 'opening',
+          disabled: phase === 'opening',
+          onClick: open,
+        },
+        label,
+      )
+    }
+
+    function CardActions({ editorUrl, labels }) {
+      const xml = useDocumentXml(editorUrl)
+      return h(
+        'div',
+        { style: styles.headActions },
+        h(DownloadButton, { xml, labels }),
+        h(OpenDesktopButton, { xml, labels }),
+        h('a', { href: editorUrl, target: '_blank', rel: 'noreferrer', style: styles.link }, labels.edit(), ' ↗'),
+      )
+    }
+
     function Header({ editorUrl, labels }) {
       return h(
         'div',
         { style: styles.head },
         h('span', null, labels.title()),
-        editorUrl
-          ? h(
-              'div',
-              { style: styles.headActions },
-              h(DownloadLink, { editorUrl, labels }),
-              h('a', { href: editorUrl, target: '_blank', rel: 'noreferrer', style: styles.link }, labels.edit(), ' ↗'),
-            )
-          : null,
+        editorUrl ? h(CardActions, { editorUrl, labels }) : null,
       )
     }
 
@@ -1928,9 +2097,78 @@ window.__ModuleLoader__.load({
     // The framed viewer shows the whole page at the Sidebar's width, so a dense
     // diagram is read in the editor instead of squeezed into the pane. Same
     // destination and same fragment as the conversation card's own button.
+    function OpenFileDesktopButton({ address, labels }) {
+      const status = useDesktopStatus()
+      const [phase, setPhase] = React.useState('idle')
+      const [reason, setReason] = React.useState('')
+      const [hovered, setHovered] = React.useState(false)
+      const [focused, setFocused] = React.useState(false)
+      if (status === null || status.available !== true || status.files === false || typeof address !== 'string') {
+        return null
+      }
+      const label = phase === 'opening'
+        ? labels.opening()
+        : phase === 'opened'
+          ? labels.opened()
+          : phase === 'failed'
+            ? labels.openFailed()
+            : labels.openDesktop()
+      const open = async () => {
+        setPhase('opening')
+        setReason('')
+        try {
+          const response = await fetch(HOST_OPEN_FILE, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ address }),
+          })
+          if (!response.ok) {
+            let message = 'HTTP ' + response.status
+            try {
+              const body = await response.json()
+              if (body !== null && typeof body.error === 'string') message = body.error
+            } catch {
+              // A non-JSON error body keeps the status code.
+            }
+            throw new Error(message)
+          }
+          setPhase('opened')
+        } catch (error) {
+          setReason(error instanceof Error ? error.message : String(error))
+          setPhase('failed')
+        }
+      }
+      return h(
+        'button',
+        {
+          type: 'button',
+          style: {
+            ...styles.toolbarAction,
+            appearance: 'none',
+            border: 0,
+            font: 'inherit',
+            fontSize: 12,
+            background: hovered || focused ? 'var(--dsw-alias-interactive-bg-hover)' : 'transparent',
+            cursor: phase === 'opening' ? 'default' : 'pointer',
+          },
+          title: phase === 'failed' ? reason : labels.openDesktop(),
+          'aria-label': label,
+          'aria-busy': phase === 'opening',
+          disabled: phase === 'opening',
+          onMouseEnter: () => setHovered(true),
+          onMouseLeave: () => setHovered(false),
+          onFocus: () => setFocused(true),
+          onBlur: () => setFocused(false),
+          onClick: open,
+        },
+        label,
+      )
+    }
+
     function DrawioOpen(props) {
       const labels = previewLabels(props && props.t)
       const content = props && props.content
+      const address = props && props.resourceAddress
       const xml = React.useMemo(() => {
         if (content === undefined || content === null || content.kind !== 'bytes') return undefined
         return diagramXmlOf(new TextDecoder().decode(content.data))
@@ -1949,28 +2187,34 @@ window.__ModuleLoader__.load({
         return () => { active = false }
       }, [xml])
 
-      // The toolbar stays as it is until the address exists; a disabled stub
-      // would shift the reload button beside it.
-      if (typeof editor !== 'string') return null
+      // The desktop action only needs the file address, so it is not held back
+      // by the browser link's fragment (which needs CompressionStream).
+      const desktop = h(OpenFileDesktopButton, { address, labels })
+      if (typeof editor !== 'string') return desktop
       return h(
-        'a',
-        {
-          href: editor,
-          target: '_blank',
-          rel: 'noreferrer',
-          // Keyboard focus gets the same surface a pointer gets on hover, so the
-          // control is findable without reaching for the mouse.
-          style: {
-            ...styles.toolbarAction,
-            background: hovered || focused ? 'var(--dsw-alias-interactive-bg-hover)' : 'transparent',
+        React.Fragment,
+        null,
+        h(
+          'a',
+          {
+            href: editor,
+            target: '_blank',
+            rel: 'noreferrer',
+            // Keyboard focus gets the same surface a pointer gets on hover, so the
+            // control is findable without reaching for the mouse.
+            style: {
+              ...styles.toolbarAction,
+              background: hovered || focused ? 'var(--dsw-alias-interactive-bg-hover)' : 'transparent',
+            },
+            onMouseEnter: () => setHovered(true),
+            onMouseLeave: () => setHovered(false),
+            onFocus: () => setFocused(true),
+            onBlur: () => setFocused(false),
           },
-          onMouseEnter: () => setHovered(true),
-          onMouseLeave: () => setHovered(false),
-          onFocus: () => setFocused(true),
-          onBlur: () => setFocused(false),
-        },
-        labels.edit(),
-        h(ExternalIcon, {}),
+          labels.edit(),
+          h(ExternalIcon, {}),
+        ),
+        desktop,
       )
     }
 

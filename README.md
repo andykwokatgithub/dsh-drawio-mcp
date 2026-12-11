@@ -57,8 +57,9 @@ surface scrolls: a control that shifts while the user is zooming reads as the
 surface answering something they did not ask.
 
 **No browser unless asked.** `DRAWIO_BROWSER=off` keeps the server from opening a
-tab; the card's own *Edit in browser* button is the only thing that opens the
-draw.io editor.
+tab; the card's *Edit in browser* and the sidebar's *Open in browser* are the
+only controls that open one. *Open in desktop* launches the installed draw.io
+application instead.
 
 ## Install
 
@@ -92,9 +93,10 @@ The agent calls `mcp__drawio__open_drawio_xml`, and the result renders as a card
 the tool row plus a panel at the end of the turn. Press ⤢ on the card to open the
 diagram full-window, or **Edit in browser** to hand it to `app.diagrams.net`.
 The card header also offers **Download .drawio**, which saves the document the
-card is showing for draw.io Desktop to open. To keep it in the workspace, the
-agent can write the XML to a file and the sidebar preview will render that file
-on open.
+card is showing for draw.io Desktop to open, and **Open in desktop**, which
+opens the same document in the installed application. To keep it in the
+workspace, the agent can write the XML to a file and the sidebar preview will
+render that file on open.
 
 ## Requirements
 
@@ -108,15 +110,20 @@ on open.
   `CompressionStream('deflate-raw')` and computes the fragment itself.
 - **Network on first use** — the framed viewer, the ELK bundle, the shape index
   (≈4.8 MB once) and the icon service are fetched, not shipped. Offline, a diagram
-  still renders from its own fragment, but fit, `search_shapes` and icons degrade.
+  still renders from its own fragment; with draw.io Desktop installed the Host
+  can also render a preview when the viewer script is unreachable. Without
+  either, fit, `search_shapes` and icons degrade.
 - **draw.io Desktop (optional, recommended)** — when its CLI is installed, the
   Mermaid and CSV tools convert the source on the server and send the preview a
   `#R` XML link, so a Mermaid diagram is drawn by draw.io's own converter and
   renderer; `save_diagram` can export and verify, `export_diagram` covers every
-  format, `convert_diagram` handles Visio / Mermaid / CSV inputs, and
-  `arrange_diagram` runs the editor's layout engine. Without it those two tools
-  keep the stock `#create=` link, the preview falls back to rendering Mermaid
-  in this page, and the file tools report that the CLI is missing.
+  format, `convert_diagram` handles Visio / Mermaid / CSV inputs,
+  `arrange_diagram` runs the editor's layout engine, the card's *Open in
+  desktop* opens a scratch copy, and a preview whose viewer script cannot load
+  is rendered by the Host. Without it those two tools keep the stock
+  `#create=` link, the preview falls back to rendering Mermaid in this page,
+  the desktop action is hidden, and the file tools report that the CLI is
+  missing.
 
 ## Configuration
 
@@ -147,7 +154,7 @@ round trip every time costs more than the tokens.
 | The twelve `mcp__drawio__*` tools are missing | The MCP row is composed at boot. Restart DSH after installing or upgrading. |
 | `spawn C:\…\node.exe ENOENT` in the DSH log | The row's `cwd` pointed at a directory that does not exist. This version derives it from the bundle itself; if a stale patch still pins a path, remove the override. |
 | A card says *非绘图文件* / *Unexpected token inside opening tag* | The diagram XML is malformed (an unescaped quote inside a `style` is the usual culprit). Ask the agent to re-emit the XML, or fix the attribute. |
-| The sidebar shows XML text instead of the diagram | The profile has no sidebar document-preview package, or `viewer.diagrams.net` is unreachable. The text viewer is the documented fallback. |
+| The sidebar shows XML text instead of the diagram | The profile has no sidebar document-preview package. A viewer script failure alone is not enough to lose the preview: with Desktop installed, the Host renders the page locally. |
 | `export_diagram` says draw.io is not installed | The CLI is looked up in `DRAWIO_CLI`, the usual install locations, then `PATH`. Check `draw.io.exe -V`; set `DRAWIO_CLI` for a portable install. A missing CLI is re-probed on the next call, but a plugin upgrade still needs a DSH restart. |
 | `search_shapes` is slow the first time | It downloads a ≈4.8 MB shape index once, then caches it for the process. |
 | A newly published version does not install from a mirror registry | Mirrors lag newly published packages; point `npm_config_registry` at `https://registry.npmjs.org` or wait. |
@@ -203,9 +210,10 @@ inverted, not scale 1. The file never needs a Host round trip. A multi-page
 `<mxfile>` keeps every page and page name, and shows `‹ 1/3 ›` beside the zoom
 controls: the count opens a list of page names, the page on screen marked. A page
 stored compressed in its `<diagram>` is inflated the way a share link's fragment
-is. If the viewer script cannot load, the component falls back to framing
-`viewer.diagrams.net` with the compressed fragment, which pages through the
-viewer's own navigation instead.
+is. If the viewer script cannot load, the Host renders the page with the
+installed Desktop CLI and the preview keeps its surface and controls; only when
+that is unavailable too does the component fall back to framing
+`viewer.diagrams.net` with the compressed fragment.
 
 A Mermaid diagram arrives the other way — `#create={"type":"mermaid",…}`, source
 text rather than a document — so it is rendered by Mermaid itself
@@ -216,10 +224,19 @@ differs from Mermaid's by styling only. A `create=` **CSV** link is still framed
 importing the table is draw.io-only, and the panel never waits on a document that
 cannot arrive.
 
-A keyed `sidebar.right.tab.document.action` — the same fragment, pointed at
-`app.diagrams.net` — puts **Open in draw.io** in the toolbar before the reload
-control, where the diagram opens at full window size. That is the same
-destination the card's own *Edit in browser* button opens.
+A keyed `sidebar.right.tab.document.action` puts two controls in the toolbar
+before the reload control: **Open in browser** — the same fragment, pointed at
+`app.diagrams.net`, the same destination as the card's *Edit in browser* — and
+**Open in desktop**, which hands the file's own `dsh-resource://` address to the
+Host and launches draw.io Desktop on the real file. Saving there updates the
+preview in place, because the Sidebar refreshes a changed file.
+
+The Host half registers four owner-only routes under `/drawio`: `status`,
+`render`, `open` and `open-file`. The card sends diagram XML, never a path;
+`render` and `open` write only generated files under the plugin's cache.
+`open-file` is the one route that touches a user file: it resolves the address
+against that Session's workspace root and refuses anything outside it, after
+resolving symlinks.
 
 That action is a control, not a caption: the same 28px height, radius and hover
 surface as the row's own icon buttons, so it is a real target and answers the
@@ -368,11 +385,12 @@ reloads.
   a control that says "export". A PDF or PNG deliverable comes from
   `export_diagram` through the CLI, or from `scripts/render.mjs` (PNG, headless
   Edge) without it.
-- The previews are read-only. Rendering is done in this page by draw.io's viewer
-  script (`viewer.diagrams.net/js/viewer-static.min.js`), so that site must be
-  reachable; when it is not, the preview falls back to framing the viewer, which
-  needs the same site. A profile without the sidebar document-preview package
-  simply gets no claim, and the file is shown as text.
+- The previews are read-only. Rendering normally uses draw.io's viewer script
+  (`viewer.diagrams.net/js/viewer-static.min.js`). When that script cannot load
+  and draw.io Desktop is installed, the Host renders the page with the CLI
+  instead; with neither, the preview falls back to framing the viewer (which
+  needs the same site) or shows the failure line. A profile without the sidebar
+  document-preview package simply gets no claim, and the file is shown as text.
 - The preview only wants XML. Mermaid and CSV become XML either through the
   draw.io desktop CLI (preferred) or, when it is absent, by rendering Mermaid in
   this page from the `#create=` payload — a second renderer whose layout and theme
@@ -438,15 +456,23 @@ network once; the published tarball needs none.
   proposes.
 - **The CLI runs locally.** The four file-writing tools start the installed
   draw.io Desktop CLI on the paths the agent names (and on temporary copies),
-  with a private Electron profile. A document's remote images or libraries can
-  be fetched, exactly as opening it in draw.io would; the document itself is
-  never uploaded.
+  with a private Electron profile; *Open in desktop* launches the application
+  with the user's own profile instead, so an open window receives the file. A
+  document's remote images or libraries can be fetched, exactly as opening it
+  in draw.io would; the document itself is never uploaded.
+- **Desktop actions are Host-scoped.** `/drawio/status`, `/drawio/render`,
+  `/drawio/open` and `/drawio/open-file` are owner-only Host routes. The card
+  sends diagram XML, never a path, and rendering writes only generated files
+  under the plugin's own cache. The sidebar sends its `dsh-resource://file/
+  session/…` address; the Host resolves it against that Session's workspace
+  root, refuses anything outside it, and resolves symlinks first.
 - **Writes are atomic and structural.** `set_page` refuses a full `<mxfile>` and
   refuses content containing `<diagram>`, and it writes through a temp file plus
   rename, so a failed edit cannot truncate the original. `save_diagram`,
   `convert_diagram` and `arrange_diagram` back up a replaced target first.
-- **No browser is opened implicitly.** `DRAWIO_BROWSER=off` is the shipped default;
-  only the card's own button opens the editor.
+- **No browser is opened implicitly.** `DRAWIO_BROWSER=off` is the shipped
+  default; only the card's and sidebar's own buttons open the editor or the
+  desktop application.
 
 Report a vulnerability privately — see [`SECURITY.md`](SECURITY.md). Please do not
 open a public issue for one.

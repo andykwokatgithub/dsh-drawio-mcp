@@ -4,6 +4,14 @@
 
 ### Added
 
+- **Open in desktop**: the conversation card opens its document as a scratch
+  copy in draw.io Desktop, and the Sidebar opens the real file through its
+  `dsh-resource://` address. The app is launched with the user's own profile,
+  so an already-open window receives the file; saving the Sidebar's file
+  refreshes its preview in place.
+- A preview whose viewer script cannot load now falls back to the Host: the
+  installed Desktop CLI renders the page to SVG, and the preview keeps the same
+  surface and controls. The framed viewer remains the last resort.
 - The conversation card's header offers **Download .drawio**: it decodes the
   card's own `#R` fragment and saves the document as `diagram.drawio`, the file
   to hand to draw.io Desktop. It is client-side only — no Host round trip and no
@@ -29,6 +37,8 @@
 
 ### Changed
 
+- The Sidebar's **Open in draw.io** is now **Open in browser**, beside **Open in
+  desktop**, so the two destinations name themselves.
 - A failed CLI run now reports the CLI's own last line (`input file/directory
   not found`, a rejected flag) instead of a bare exit code, and an option the
   installed CLI's `--help` does not list is refused by name rather than
@@ -38,6 +48,9 @@
   without a restart.
 - `save_diagram` with `png` and `verify` starts the renderer once: the PNG
   export is the proof, and the separate SVG check runs only when it failed.
+- The desktop actions use four owner-only Host routes; the card sends diagram
+  XML, and the Sidebar's address is resolved to its Session workspace root
+  before anything is launched.
 
 ### Fixed
 

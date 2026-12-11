@@ -32,6 +32,14 @@ response-time guarantee.
   temporary copies, with a private Electron profile. The CLI can fetch remote
   images or libraries a document references, as opening that document in draw.io
   would; the document itself is never uploaded.
+- The plugin registers four owner-only Host routes: `/drawio/status`,
+  `/drawio/render`, `/drawio/open` and `/drawio/open-file`. `render` and `open`
+  accept diagram XML, never a path, and write only generated files under the
+  plugin's cache. `open-file` accepts a `dsh-resource://file/session/…` address,
+  resolves it against that Session's workspace root, refuses anything outside
+  it, and resolves symlinks before the check. `open` and `open-file` launch the
+  installed desktop application with the user's own profile; the export and
+  render paths keep the private profile.
 - Diagram content travels inside the URL fragment (`#R…`) and is decoded by
   draw.io in the browser. The MCP server never uploads it.
 - The viewer and editor pages, the ELK bundle, the shape index and the icon

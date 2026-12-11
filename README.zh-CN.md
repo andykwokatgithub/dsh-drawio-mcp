@@ -52,7 +52,8 @@
 操作的瞬间移位，读起来像是界面在回答一个没人问的问题。
 
 **默认不弹浏览器。** `DRAWIO_BROWSER=off` 让服务器不去开标签页；只有卡片上的
-*在浏览器中编辑* 按钮会打开 draw.io 编辑器。
+*在浏览器中编辑* 和侧栏的 *在浏览器中打开* 会开标签页。*在桌面版打开* 启动的是
+已安装的 draw.io 应用。
 
 ## 安装
 
@@ -84,8 +85,8 @@ dsh plugin --profile web add link:./dsh-drawio-mcp
 agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行的卡片和本轮末尾
 的面板里。点卡片上的 ⤢ 可以整窗查看，点 **在浏览器中编辑** 会交给
 `app.diagrams.net`。卡片标题栏还提供 **下载 .drawio**，把卡片上的文档存成可以交给
-draw.io Desktop 打开的文件；想留在工作区里，让 agent 把 XML 写进文件，右侧栏预览
-会直接渲染它。
+draw.io Desktop 打开的文件，以及 **在桌面版打开**，直接在已安装的应用里打开这份
+文档。想留在工作区里，让 agent 把 XML 写进文件，右侧栏预览会直接渲染它。
 
 ## 环境要求
 
@@ -97,14 +98,16 @@ draw.io Desktop 打开的文件；想留在工作区里，让 agent 把 XML 写�
 - **Node ≥ 22.19.0** —— 侧栏预览用 `CompressionStream('deflate-raw')` 压缩文档并
   自行拼出链接片段。
 - **首次使用时需要网络** —— 内嵌的 viewer、ELK 包、图形索引（一次性约 4.8 MB）
-  和图标服务都是按需下载，不打进包。离线时图仍可用自身片段渲染，但自适应、`search_shapes`
-  和图标会降级。
+  和图标服务都是按需下载，不打进包。离线时图仍可用自身片段渲染；装了 draw.io
+  Desktop 时，viewer 脚本不可达还可以让 Host 用命令行渲染。两者都没有时，自适应、
+  `search_shapes` 和图标会降级。
 - **draw.io Desktop（可选，建议装）** —— 装了它的命令行后，Mermaid 和 CSV 会在
   服务端先转成 XML，工具返回 `#R` 链接，预览画的就是 draw.io 自己的转换与渲染结果；
   `save_diagram` 可以导出与验证，`export_diagram` 覆盖全部格式，
   `convert_diagram` 处理 Visio / Mermaid / CSV 输入，`arrange_diagram` 使用
-  编辑器自己的布局引擎。没装时这两个工具仍返回原来的 `#create=` 链接，预览回退为
-  在本页渲染 Mermaid，文件类工具则报告找不到命令行。
+  编辑器自己的布局引擎，卡片的 *在桌面版打开* 打开一份副本，viewer 脚本不可达时
+  预览改由 Host 渲染。没装时这两个工具仍返回原来的 `#create=` 链接，预览回退为
+  在本页渲染 Mermaid，桌面版动作隐藏，文件类工具则报告找不到命令行。
 
 ## 配置
 
@@ -134,7 +137,7 @@ XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频
 | 十二个 `mcp__drawio__*` 工具不见了 | MCP 行在启动时组合。安装或升级后重启 DSH。 |
 | DSH 日志里出现 `spawn C:\…\node.exe ENOENT` | 行的 `cwd` 指向了不存在的目录。当前版本由 bundle 自身推导；若仍有旧覆盖写死了路径，删掉那行覆盖。 |
 | 卡片显示 *非绘图文件* / *Unexpected token inside opening tag* | 图表 XML 非法（最常见是 `style` 里出现未转义的引号）。让 agent 重新输出 XML，或修正该属性。 |
-| 侧栏显示 XML 而不是图 | profile 没有侧栏文档预览包，或 `viewer.diagrams.net` 不可达。此时回退到文本视图是预期行为。 |
+| 侧栏显示 XML 而不是图 | profile 没有侧栏文档预览包。只是 viewer 脚本不可达不会丢预览：装了 Desktop 时 Host 会本地渲染。 |
 | `export_diagram` 说 draw.io 未安装 | CLI 依次在 `DRAWIO_CLI`、常见安装位置和 `PATH` 中查找。先用 `draw.io.exe -V` 确认；便携版请设置 `DRAWIO_CLI`。缺失的 CLI 会在下次调用重探，但升级插件本身仍需重启 DSH。 |
 | 第一次 `search_shapes` 很慢 | 它要下载约 4.8 MB 的图形索引，之后在进程内缓存。 |
 | 新发布的版本从镜像源装不上 | 镜像对新包有同步延迟；把 `npm_config_registry` 指向 `https://registry.npmjs.org`，或稍等。 |
@@ -180,8 +183,9 @@ registration 走 `ctx.inject(['uiConversation'], …)` 而不是在 `apply` 里
 在自己的舞台上绘制 SVG 的，所以 1:1 取的是那个舞台倍率的倒数，而不是倍率 1。文件
 不需要经 Host 往返。多页 `<mxfile>` 会保留每一页与页名，并在缩放控件旁显示
 `‹ 1/3 ›`：点页数本身会展开页名列表，当前页高亮。存在 `<diagram>` 里以压缩形式
-保存的页，也按分享链接片段的同一套方式解压。viewer 脚本加载不到时，回退为用压缩
-片段内嵌 `viewer.diagrams.net`，那时翻页用 viewer 自带的导航。
+保存的页，也按分享链接片段的同一套方式解压。viewer 脚本加载不到时，改由 Host 用
+已安装的 Desktop 命令行渲染，预览保住自己的表面与控件；连 Host 也不可用时，才回退
+为用压缩片段内嵌 `viewer.diagrams.net`。
 
 Mermaid 生成的图走的是另一种链接——`#create={"type":"mermaid",…}`，里面是源码而
 不是文档，所以交给 Mermaid 自己渲染（`mermaid@11`，来自 jsDelivr，第一次出现时
@@ -190,9 +194,15 @@ Mermaid 生成的图走的是另一种链接——`#create={"type":"mermaid",…
 **CSV** 链接仍然内嵌 viewer：表格导入是 draw.io 独有的能力，预览不会停在一个永远
 等不到的文档上。
 
-一条 keyed 的 `sidebar.right.tab.document.action`——同样的片段，指向
-`app.diagrams.net`——把 **在 draw.io 中打开** 放在工具栏刷新按钮之前，那里可以整窗
-缩放和拖拽。这与卡片上 *在浏览器中编辑* 指向同一个目的地。
+一条 keyed 的 `sidebar.right.tab.document.action` 在工具栏刷新按钮之前放两个控件：
+**在浏览器中打开**——同样的片段，指向 `app.diagrams.net`，与卡片上 *在浏览器中编辑*
+同一个目的地；以及 **在桌面版打开**——把文件自己的 `dsh-resource://` 地址交给 Host，
+在真实文件上启动 draw.io Desktop。在桌面版里保存后，侧栏会因为文件变化自动刷新。
+
+Host 半边注册了四条仅限 owner 的 `/drawio` 路由：`status`、`render`、`open` 和
+`open-file`。卡片提交的是图表 XML，从不提交路径；`render` 与 `open` 只写插件缓存
+下的生成文件。`open-file` 是唯一接触用户文件的路由：它按该 Session 的 workspace
+根解析地址，拒绝根外路径，并先解析符号链接。
 
 那个 action 是控件而不是标签：与同一行图标按钮相同的 28px 高度、圆角与悬停背景，
 所以它是真正可点的目标，而强调色让它在整行中性按钮中成为唯一的主操作。旁边的
@@ -203,7 +213,7 @@ viewer 自带的浮动工具栏（缩放、自适应、打印）在面板里可�
 在这里无法工作：frame 带 `allow="clipboard-write"`，这消除了 *permissions policy*
 的拒绝，但浏览器对跨源文档仍然回答 *Write permission denied*——嵌入方可以委派策略，
 却永远无法授予权限本身。导出请走 viewer 的打印对话框（另存为 PDF），或走
-**在 draw.io 中打开**，那里由编辑器官而不是 frame 完成导出。
+**在浏览器中打开** / **在桌面版打开**，那里由编辑器官而不是 frame 完成导出。
 
 认领的是后缀而不是文件类型：viewer 菜单里仍然列出纯文本实现，所以 XML 源码一键可
 达，而一个只是名字叫 `*.drawio` 的无关文件会明确说明这一点——并给出同样的退路——
@@ -317,10 +327,10 @@ viewer 自带的浮动工具栏（缩放、自适应、打印）在面板里可�
   对话框，要么在「导出」背后藏一趟 Host 往返。要 PDF 或 PNG 成品，用
   `export_diagram`（draw.io 命令行），或 `scripts/render.mjs`（无头 Edge，
   不需要命令行）。
-- 预览是只读的。渲染由 draw.io 的 viewer 脚本在本页内完成
-  （`viewer.diagrams.net/js/viewer-static.min.js`），所以需要能访问那个站点；访问
-  不到时回退为内嵌 viewer，同样依赖它。没有侧栏文档预览包的 profile 只是不认领
-  后缀，文件按文本显示。
+- 预览是只读的。渲染通常由 draw.io 的 viewer 脚本在本页内完成
+  （`viewer.diagrams.net/js/viewer-static.min.js`）。脚本加载不到且装了 draw.io
+  Desktop 时，Host 改用命令行渲染；两者都没有时，回退为内嵌 viewer（同样依赖那个
+  站点）或显示失败行。没有侧栏文档预览包的 profile 只是不认领后缀，文件按文本显示。
 - 预览只认 XML。Mermaid 和 CSV 要么由 draw.io 桌面版命令行转成 XML（优先），要么
   在没有命令行时退回"在本页用 Mermaid 渲染 `#create=` 内容"——那是第二套渲染器，
   排版和主题与编辑器并不完全一致。要求 Mermaid 预览和编辑器严格一致时，请安装
@@ -377,12 +387,18 @@ commit。
   其他写操作一样对待。
 - **CLI 在本机运行。** 四个写文件工具会用私有的 Electron profile 启动已安装的
   draw.io Desktop 命令行，处理 agent 指定的路径和临时副本。文档引用的远程图片或
-  素材库可能被下载，和在 draw.io 里打开一样；文档本身不会上传。
+  素材库可能被下载，和在 draw.io 里打开一样；文档本身不会上传。*在桌面版打开*
+  改用用户自己的 profile 启动应用，这样已打开的窗口会收到文件。
+- **桌面动作限定在 Host 侧。** `/drawio/status`、`/drawio/render`、`/drawio/open`
+  和 `/drawio/open-file` 都是仅限 owner 的 Host 路由。卡片只提交图表 XML，从不提交
+  路径；渲染只写入插件自己缓存目录下的生成文件。侧栏提交 `dsh-resource://file/
+  session/…` 地址，Host 按该 Session 的 workspace 根解析，拒绝根外路径，并先解析
+  符号链接。
 - **写入是原子且结构化的。** `set_page` 拒绝完整 `<mxfile>`，拒绝包含 `<diagram>`
   的内容，并通过临时文件加 rename 写入，所以失败的编辑不会截断原文件。
   `save_diagram`、`convert_diagram` 和 `arrange_diagram` 覆盖已有目标时先备份。
-- **不会隐式打开浏览器。** 出厂默认 `DRAWIO_BROWSER=off`；只有卡片上的按钮会打开
-  编辑器。
+- **不会隐式打开浏览器。** 出厂默认 `DRAWIO_BROWSER=off`；只有卡片和侧栏自己的
+  按钮会打开编辑器或桌面应用。
 
 漏洞请私下报告——见 [`SECURITY.md`](SECURITY.md)，不要为它开公开 issue。
 
