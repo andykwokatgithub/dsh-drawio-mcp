@@ -20,10 +20,10 @@
   just this one, gained hover, pressed and keyboard-focus states: the focus ring
   appears only for `:focus-visible`, so a pointer click does not paint one.
   The Fit / 1:1 toggle is drawn too, and it draws the action rather than the
-  state: a frame with its corners pulled in offers Fit, three drawn glyphs offer
-  1:1. A ratio has no icon of its own — every tool that shows one shows it as
-  text — so it is drawn at the same 16px as the export glyph, with the stroke
-  weight a 14px box needs; the tooltip still spells both labels.
+  state: a frame with its corners pulled in offers Fit, and that same frame with
+  the drawing filling it offers 1:1. A ratio is a number, and three glyphs of one
+  smudge at 16px, so the pair is geometric — the words stay in the tooltip and
+  the accessible name.
 - `export_diagram`: export a saved `.drawio` file to svg / png / pdf / html /
   xml / jpg through the draw.io CLI. The parameters are deliberately eight —
   `format` (or `formats` for several at once), `out`, `scale`, `border`,

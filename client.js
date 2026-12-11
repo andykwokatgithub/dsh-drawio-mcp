@@ -858,10 +858,12 @@ window.__ModuleLoader__.load({
       h(
         SvgIcon,
         { size: 16 },
-        h('path', { d: 'M2.6 5.2 L4.3 3.9 V10.1', strokeWidth: 1.9 }),
-        h('circle', { cx: 6.9, cy: 5.4, r: 0.9, fill: 'currentColor', stroke: 'none' }),
-        h('circle', { cx: 6.9, cy: 8.6, r: 0.9, fill: 'currentColor', stroke: 'none' }),
-        h('path', { d: 'M11.4 10.1 V5.2 L9.7 3.9', strokeWidth: 1.9 }),
+        // The pair reads as two answers to one question: Fit is the frame
+        // alone, actual size is that frame with the drawing filling it. A ratio
+        // is a number, and three glyphs of it turn into a smudge at 16px, so
+        // the pair is geometric and the words live in the tooltip.
+        h('rect', { x: 2, y: 2, width: 10, height: 10, rx: 1.2 }),
+        h('rect', { x: 4.1, y: 4.1, width: 5.8, height: 5.8, rx: 0.7 }),
       )
 
     const zoomStyles = {

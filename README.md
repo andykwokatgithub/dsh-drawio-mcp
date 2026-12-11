@@ -186,8 +186,8 @@ registrations, both public extension points of that package:
 The body renders the document in this page rather than framing it: the viewer
 script is loaded once, the document is drawn off-screen, and only the resulting
 SVG is kept and placed on a surface the component sizes itself. Zoom and pan are
-then ours — `−`, a **Fit / 1:1** toggle (drawn: a corner frame for Fit, `1:1` for
-actual size), `+`, drag to pan, wheel to zoom — and
+then ours — `−`, a **Fit / 1:1** toggle (drawn: a corner frame for Fit, that frame
+filled by the drawing for actual size), `+`, drag to pan, wheel to zoom — and
 because the surface is exactly document × scale, every corner of the drawing is a
 scroll position. The toggle alternates between the whole drawing and its real
 pixel size: the viewer draws on a stage of its own, so 1:1 is that stage scale
