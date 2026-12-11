@@ -826,17 +826,18 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // The export button names its format rather than the click: the click is
-    // always the same one, and the title carries it in words, so the picture is
-    // left to say "vector". A curve with its two anchors is the mark every
-    // drawing tool uses for that, and it fills the 1.6–12.4 band of the box.
+    // A disk, not a page: the click writes a file, and a disk is what every
+    // environment has meant by that for forty years. The filled band is the
+    // label slot a floppy has — the place a format name would go, left solid
+    // because three letters at this size are a smudge, not a word. The format
+    // itself is in the tooltip and the accessible name, where it is readable.
     const ExportSvgIcon = () =>
       h(
         SvgIcon,
-        {},
-        h('path', { d: 'M3 11 C6.2 11 7.8 3 11 3' }),
-        h('circle', { cx: 3, cy: 11, r: 1.3, fill: 'currentColor', stroke: 'none' }),
-        h('circle', { cx: 11, cy: 3, r: 1.3, fill: 'currentColor', stroke: 'none' }),
+        { size: 16 },
+        h('path', { d: 'M2.8 2.2 H9.3 L11.8 4.7 V11.2 H2.8 Z' }),
+        h('path', { d: 'M5 2.2 V5.2 H9.1 V2.2' }),
+        h('rect', { x: 4.4, y: 7.3, width: 5.9, height: 2.7, rx: 0.5, fill: 'currentColor', stroke: 'none' }),
       )
 
     const zoomStyles = {
@@ -849,7 +850,7 @@ window.__ModuleLoader__.load({
         touchAction: 'none',
       },
       surface: { position: 'relative', margin: '12px auto' },
-      tools: { position: 'absolute', right: 8, bottom: 8, display: 'flex', gap: 6, zIndex: 2 },
+      tools: { position: 'absolute', bottom: 8, display: 'flex', gap: 6, zIndex: 2 },
       group: {
         display: 'flex',
         alignItems: 'center',
@@ -894,8 +895,10 @@ window.__ModuleLoader__.load({
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        minWidth: 26,
-        height: 26,
+        // 28px is the Host's own compact control size, and it is what lets a
+        // 16px glyph sit in a square without crowding its border.
+        minWidth: 28,
+        height: 28,
         boxSizing: 'border-box',
         padding: '0 6px',
         border: '1px solid var(--dsw-alias-border-l2)',
@@ -996,6 +999,13 @@ window.__ModuleLoader__.load({
       })
       const [mode, setMode] = React.useState('fit')
 
+      // Where the controls sit. Centred under the drawing while the whole
+      // drawing is visible — that is where the eye is, and on a wide preview a
+      // corner bar sits far from a small drawing. Once it no longer fits, the
+      // canvas is something the user scrolls, and the bar steps into the corner
+      // rather than covering the middle of the picture.
+      const [pinned, setPinned] = React.useState(false)
+
       const apply = React.useCallback((next, anchor) => {
         const frame = frameRef.current
         const surface = surfaceRef.current
@@ -1013,6 +1023,7 @@ window.__ModuleLoader__.load({
         surface.style.height = view.height * scale + 'px'
         const svg = surface.firstElementChild
         if (svg !== null) svg.style.transform = 'scale(' + scale + ')'
+        setPinned(view.width * scale > frame.clientWidth + 0.5 || view.height * scale > frame.clientHeight + 0.5)
         frame.scrollLeft = held.x * scale - (point.x - box.left)
         frame.scrollTop = held.y * scale - (point.y - box.top)
       }, [])
@@ -1279,7 +1290,13 @@ window.__ModuleLoader__.load({
           },
           h('div', { ref: surfaceRef, style: zoomStyles.surface }),
         ),
-        h('div', { style: zoomStyles.tools },
+        h('div', {
+          style: pinned
+            // The drawing scrolls: sit in the corner, clear of its middle.
+            ? { ...zoomStyles.tools, right: 8 }
+            // The whole drawing is visible: sit under its centre.
+            : { ...zoomStyles.tools, left: '50%', transform: 'translateX(-50%)' },
+        },
           pager,
           exportTools,
           h('div', { style: zoomStyles.group },
