@@ -43,6 +43,10 @@ no browser tab opens unless you ask for one.
 - A **sidebar preview** for a saved `.drawio` file, so opening one from the right
   Sidebar's Files page shows the diagram instead of its XML.
 
+Every preview carries its own controls: zoom, a Fit / 1:1 toggle, drag to pan,
+the page list when a file holds more than one page, and **SVG** / **PDF** to take
+the drawing out of the conversation without the draw.io CLI.
+
 **No browser unless asked.** `DRAWIO_BROWSER=off` keeps the server from opening a
 tab; the card's own *Edit in browser* button is the only thing that opens the
 draw.io editor.

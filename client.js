@@ -42,6 +42,8 @@ window.__ModuleLoader__.load({
           zoomIn: '放大',
           zoomOut: '缩小',
           fit: '适应',
+          exportSvg: '导出 SVG',
+          exportPdf: '导出 PDF',
           prevPage: '上一页',
           nextPage: '下一页',
           pages: '页面',
@@ -58,6 +60,8 @@ window.__ModuleLoader__.load({
           zoomIn: '放大',
           zoomOut: '缩小',
           fit: '适应',
+          exportSvg: '导出 SVG',
+          exportPdf: '导出 PDF',
           prevPage: '上一页',
           nextPage: '下一页',
           pages: '页面',
@@ -79,6 +83,8 @@ window.__ModuleLoader__.load({
           zoomIn: 'Zoom in',
           zoomOut: 'Zoom out',
           fit: 'Fit',
+          exportSvg: 'Export SVG',
+          exportPdf: 'Export PDF',
           prevPage: 'Previous page',
           nextPage: 'Next page',
           pages: 'Pages',
@@ -93,6 +99,8 @@ window.__ModuleLoader__.load({
           zoomIn: 'Zoom in',
           zoomOut: 'Zoom out',
           fit: 'Fit',
+          exportSvg: 'Export SVG',
+          exportPdf: 'Export PDF',
           prevPage: 'Previous page',
           nextPage: 'Next page',
           pages: 'Pages',
@@ -1117,6 +1125,71 @@ window.__ModuleLoader__.load({
               : null,
           )
 
+      // Export the drawing as it is on screen. The surface holds a live SVG at
+      // its natural size — the zoom is a CSS transform — so a clone with the
+      // width/height forced back is exactly the picture the user is looking at.
+      const surfaceSvg = () => {
+        const host = surfaceRef.current
+        const node = host === null ? null : host.querySelector('svg')
+        if (node === null) return null
+        const clone = node.cloneNode(true)
+        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+        clone.setAttribute('width', String(rendered.width))
+        clone.setAttribute('height', String(rendered.height))
+        clone.removeAttribute('style')
+        return { clone, width: rendered.width, height: rendered.height }
+      }
+
+      const fileBase = () => {
+        const name = typeof labels.title === 'function' ? labels.title() : ''
+        return name === '' ? 'diagram' : name
+      }
+
+      const exportSvg = () => {
+        const picked = surfaceSvg()
+        if (picked === null) return
+        const markup = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+          new XMLSerializer().serializeToString(picked.clone)
+        const blob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = fileBase() + '.svg'
+        link.rel = 'noopener'
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(url), 5000)
+      }
+
+      // PDF goes through the browser's print dialog on a page sized to the
+      // drawing: no PDF library to ship, and the result is the same picture.
+      const exportPdf = () => {
+        const picked = surfaceSvg()
+        if (picked === null) return
+        const markup = new XMLSerializer().serializeToString(picked.clone)
+        const win = window.open('', '_blank')
+        if (win === null) return
+        win.document.write(
+          '<!doctype html><html><head><meta charset="utf-8"><title>' + fileBase() + '</title>' +
+          '<style>@page{size:' + picked.width + 'px ' + picked.height + 'px;margin:0}' +
+          'html,body{margin:0;padding:0}svg{display:block}</style></head><body>' +
+          markup + '</body></html>',
+        )
+        win.document.close()
+        setTimeout(() => {
+          try {
+            win.focus()
+            win.print()
+          } catch (error) {
+            // The window was closed before the dialog could open.
+          }
+        }, 300)
+      }
+
+      const exportTools = h('div', { style: zoomStyles.group },
+        tool('SVG', typeof labels.exportSvg === 'function' ? labels.exportSvg() : 'SVG', exportSvg),
+        tool('PDF', typeof labels.exportPdf === 'function' ? labels.exportPdf() : 'PDF', exportPdf),
+      )
+
       return h(
         'div',
         { style: { position: 'relative', ...style } },
@@ -1135,6 +1208,7 @@ window.__ModuleLoader__.load({
         ),
         h('div', { style: zoomStyles.tools },
           pager,
+          exportTools,
           h('div', { style: zoomStyles.group },
             tool('\u2212', labels.zoomOut(), () => zoomBy(1 / 1.25)),
             tool(toggleLabel, toggleLabel, toggle),

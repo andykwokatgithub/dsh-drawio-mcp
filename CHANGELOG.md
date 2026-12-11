@@ -4,6 +4,13 @@
 
 ### Added
 
+- Every preview's toolbar now carries **SVG** and **PDF** beside the zoom
+  controls. SVG serializes the drawing the surface is already showing and
+  downloads it at its natural size; PDF opens the print dialog on a page sized
+  to that drawing, so "Save as PDF" yields the same picture. Neither needs the
+  draw.io CLI — but the SVG is what the viewer drew, so its fonts are
+  referenced rather than embedded; `export_diagram` is the path when a
+  self-contained file matters.
 - `export_diagram`: export a saved `.drawio` file to svg / png / pdf / html /
   xml / jpg through the draw.io CLI. The parameters are deliberately eight —
   `format` (or `formats` for several at once), `out`, `scale`, `border`,
