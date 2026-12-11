@@ -1439,11 +1439,18 @@ window.__ModuleLoader__.load({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 24,
+        padding: 20,
       },
+      // The dialog is where a diagram is actually read, so it takes nearly the
+      // whole window: the padded scrim is its only margin and the flex item
+      // fills that box exactly. 100vw minus a padding would overflow a window
+      // whose scrollbar already eats part of the viewport; 100% of the padded
+      // scrim cannot.
       modal: {
-        width: 'min(1400px, 94vw)',
-        height: '86vh',
+        width: '100%',
+        height: '100%',
+        maxWidth: 2600,
+        boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
         background: 'var(--dsw-alias-bg-layer-1)',
