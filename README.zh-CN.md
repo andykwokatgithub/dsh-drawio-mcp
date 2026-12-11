@@ -11,7 +11,7 @@
 把官方 [draw.io MCP 服务器](https://github.com/jgraph/drawio-mcp)（`@drawio/mcp`）
 以 stdio MCP 的形式接进 DeepSeek Harness，并把它的产出渲染在对话里：工具行里的
 内联卡片、每轮末尾的可折叠面板，以及右侧栏对已保存 `.drawio` 文件的预览。agent
-通过 `mcp__drawio__*` 下的十个工具画图；你不用离开对话就能看图，除非主动点按钮，
+通过 `mcp__drawio__*` 下的十二个工具画图；你不用离开对话就能看图，除非主动点按钮，
 不会弹出浏览器标签页。
 
 **目录** · [功能](#功能) · [安装](#安装) · [快速上手](#快速上手) ·
@@ -21,7 +21,7 @@
 
 ## 功能
 
-**十个 MCP 工具。**
+**十二个 MCP 工具。**
 
 | 工具 | 作用 |
 |---|---|
@@ -33,6 +33,8 @@
 | `list_pages` / `get_page` / `set_page` | 按页读写本地 `.drawio` 文件 |
 | `save_diagram` | 把图表写入 `.drawio` 文件；`create`（默认）拒绝覆盖已有文件，`replace` 先备份并返回 cell 级 diff；`png` / `verify` 顺带导出与渲染验证 |
 | `export_diagram` | 用 draw.io 命令行导出 svg / png / pdf / html / xml / jpg / json；SVG 自带字体与图表 XML；支持 PDF 裁剪、宽高适配、JPEG 质量、SVG 压缩与 HTML 主题；已有输出默认保留，需显式 `overwrite` |
+| `convert_diagram` | 把 draw.io 能打开的文件（`.vsdx`、`.mmd` / `.mermaid`、`.csv`、`.drawio`、`.xml`）转成 `.drawio`；可选 `layout` / `normalize`；覆盖已有目标时先备份 |
+| `arrange_diagram` | 用 draw.io 自己的布局引擎整理已保存文档的某一页（预设或 Layout 对话框 JSON）；先备份并返回 cell 级 diff，已经是目标形状的页不动 |
 
 **图表出现的三个位置。**
 
@@ -97,9 +99,10 @@ agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行�
   和图标会降级。
 - **draw.io Desktop（可选，建议装）** —— 装了它的命令行后，Mermaid 和 CSV 会在
   服务端先转成 XML，工具返回 `#R` 链接，预览画的就是 draw.io 自己的转换与渲染结果；
-  `save_diagram` 可以导出与验证，`export_diagram` 覆盖全部格式。没装时这两个工具
-  仍返回原来的 `#create=` 链接，预览回退为在本页渲染 Mermaid，导出工具则报告
-  找不到命令行。
+  `save_diagram` 可以导出与验证，`export_diagram` 覆盖全部格式，
+  `convert_diagram` 处理 Visio / Mermaid / CSV 输入，`arrange_diagram` 使用
+  编辑器自己的布局引擎。没装时这两个工具仍返回原来的 `#create=` 链接，预览回退为
+  在本页渲染 Mermaid，文件类工具则报告找不到命令行。
 
 ## 配置
 
@@ -118,7 +121,7 @@ agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行�
 | `env.DRAWIO_NORMALIZE` | on | `off` 时 Mermaid 和 CSV 保持原来的 `#create=` 链接 |
 | `env.DRAWIO_CLI_TIMEOUT_MS` | `90000` | 转换或导出超时；转换超时后改用原来的 `#create=` 链接，导出则报告超时 |
 
-`toolLoading` 有意保持 `eager`。十个工具的说明都很长（`open_drawio_xml` 带着整套
+`toolLoading` 有意保持 `eager`。十二个工具的说明都很长（`open_drawio_xml` 带着整套
 XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频繁，每次多一趟
 `load_tools` 往返比省下的 token 更贵。
 
@@ -126,7 +129,7 @@ XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频
 
 | 现象 | 原因与处理 |
 |---|---|
-| 十个 `mcp__drawio__*` 工具不见了 | MCP 行在启动时组合。安装或升级后重启 DSH。 |
+| 十二个 `mcp__drawio__*` 工具不见了 | MCP 行在启动时组合。安装或升级后重启 DSH。 |
 | DSH 日志里出现 `spawn C:\…\node.exe ENOENT` | 行的 `cwd` 指向了不存在的目录。当前版本由 bundle 自身推导；若仍有旧覆盖写死了路径，删掉那行覆盖。 |
 | 卡片显示 *非绘图文件* / *Unexpected token inside opening tag* | 图表 XML 非法（最常见是 `style` 里出现未转义的引号）。让 agent 重新输出 XML，或修正该属性。 |
 | 侧栏显示 XML 而不是图 | profile 没有侧栏文档预览包，或 `viewer.diagrams.net` 不可达。此时回退到文本视图是预期行为。 |
@@ -300,11 +303,12 @@ viewer 自带的浮动工具栏（缩放、自适应、打印）在面板里可�
 
 ## 已知限制
 
-- `open_drawio_*` 只返回链接，从不写文件。会写盘的是两个工具：`save_diagram`
-  写 `.drawio`（`create` 默认拒绝覆盖已有文件，`replace` 先备份再改并返回
-  cell 级 diff，`png` / `verify` 在装了 draw.io 命令行时顺带导出与渲染验证），
-  以及 `export_diagram`——它经同一条命令行把已保存的文件导成 svg / png / pdf /
-  html / xml / jpg，已有输出默认保留，需显式 `overwrite`。
+- `open_drawio_*` 只返回链接，从不写文件。会写盘的是四个工具：`save_diagram`
+  写 `.drawio`（`create` 默认拒绝覆盖，`replace` 先备份再改并返回 cell 级 diff，
+  `png` / `verify` 经命令行渲染），`export_diagram` 把已保存文件导成 svg / png /
+  pdf / html / xml / jpg / json，`convert_diagram` 把 draw.io 能打开的文件转成
+  `.drawio`，`arrange_diagram` 整理已保存文档的某一页。后三个需要 draw.io
+  Desktop；覆盖已有目标时都会先备份。
 - 打开的图永远是新的未命名图，无法修改保存在云端的文件。
 - 页面工具只接受以 `.drawio` 或 `.xml` 结尾的本地路径。
 - 预览自带的按钮只导出 SVG：浏览器写不了 PDF；在那种位置放 PDF，要么变成打印
@@ -363,12 +367,18 @@ commit。
 
 - **图表内容从不离开本机。** 文档走在 URL fragment（`#R…`）里，由浏览器本地解码；
   服务器不会把它发往任何地方。只有 viewer/编辑器站点和 CDN 资源会被访问。
-- **页面工具会读写 agent 指定的文件。** `list_pages`、`get_page` 和 `set_page` 接受
-  任何以 `.drawio` 或 `.xml` 结尾的路径（`runtime/…/pages.js` 只校验后缀，别的不查）。
-  它们继承 DSH 的文件策略：`read-only` 下不能写，宽松预设下能改写进程可触及的任何
-  匹配文件。把图表路径当作 agent 提出的其他写操作一样对待。
+- **文件工具会读写 agent 指定的文件。** `list_pages`、`get_page`、`set_page`、
+  `save_diagram`、`export_diagram`、`convert_diagram` 和 `arrange_diagram` 接受
+  `.drawio` / `.xml` 路径（`convert_diagram` 还会读 `.vsdx`、`.mmd`、`.csv`）；
+  `runtime/…/pages.js` 校验页面文件后缀。它们继承 DSH 的文件策略：`read-only` 下
+  不能写，宽松预设下能改写进程可触及的任何匹配文件。把图表路径当作 agent 提出的
+  其他写操作一样对待。
+- **CLI 在本机运行。** 四个写文件工具会用私有的 Electron profile 启动已安装的
+  draw.io Desktop 命令行，处理 agent 指定的路径和临时副本。文档引用的远程图片或
+  素材库可能被下载，和在 draw.io 里打开一样；文档本身不会上传。
 - **写入是原子且结构化的。** `set_page` 拒绝完整 `<mxfile>`，拒绝包含 `<diagram>`
   的内容，并通过临时文件加 rename 写入，所以失败的编辑不会截断原文件。
+  `save_diagram`、`convert_diagram` 和 `arrange_diagram` 覆盖已有目标时先备份。
 - **不会隐式打开浏览器。** 出厂默认 `DRAWIO_BROWSER=off`；只有卡片上的按钮会打开
   编辑器。
 

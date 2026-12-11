@@ -19,13 +19,19 @@ response-time guarantee.
 
 - The plugin starts a local stdio MCP server (`@drawio/mcp@1.13.1`, Apache-2.0)
   with `process.execPath`. The runtime ships inside the tarball and
-  `scripts/repatch.mjs` edits two strings in its result text; the patch does not
-  change behaviour beyond the wording returned to the model.
-- `list_pages`, `get_page` and `set_page` read and write local `.drawio`/`.xml`
-  files the agent names. They inherit DSH's file policy: under `read-only` they
-  cannot write, and under a permissive preset they can rewrite any matching file
-  the process can reach. Treat a diagram path like any other write the agent
-  proposes.
+  `scripts/repatch.mjs` adds the file-level tools (`save_diagram`,
+  `export_diagram`, `convert_diagram`, `arrange_diagram`) and adjusts the
+  result text.
+- `list_pages`, `get_page`, `set_page`, `save_diagram`, `export_diagram`,
+  `convert_diagram` and `arrange_diagram` read and write local files the agent
+  names; `convert_diagram` also reads `.vsdx`, `.mmd` and `.csv`. They inherit
+  DSH's file policy: under `read-only` they cannot write, and under a permissive
+  preset they can rewrite any matching file the process can reach. Treat a
+  diagram path like any other write the agent proposes.
+- The file tools run the installed draw.io Desktop CLI on those paths and on
+  temporary copies, with a private Electron profile. The CLI can fetch remote
+  images or libraries a document references, as opening that document in draw.io
+  would; the document itself is never uploaded.
 - Diagram content travels inside the URL fragment (`#R…`) and is decoded by
   draw.io in the browser. The MCP server never uploads it.
 - The viewer and editor pages, the ELK bundle, the shape index and the icon

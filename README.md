@@ -22,7 +22,7 @@ no browser tab opens unless you ask for one.
 
 ## Features
 
-**Ten MCP tools.**
+**Twelve MCP tools.**
 
 | Tool | What it does |
 |---|---|
@@ -34,6 +34,8 @@ no browser tab opens unless you ask for one.
 | `list_pages` / `get_page` / `set_page` | Read and rewrite one page of a local `.drawio` file |
 | `save_diagram` | Write a diagram to a `.drawio` file; `create` (default) refuses an existing file, `replace` backs it up first and returns a cell diff; `png` and `verify` export and render it |
 | `export_diagram` | Export a saved file to svg / png / pdf / html / xml / jpg / json with the draw.io CLI; SVG carries its fonts and the diagram XML; PDF crop, width/height fit, JPEG quality, SVG optimize and HTML theme are available; existing outputs are kept unless `overwrite` |
+| `convert_diagram` | Convert a file draw.io opens (`.vsdx`, `.mmd` / `.mermaid`, `.csv`, `.drawio`, `.xml`) into a `.drawio`; optional `layout` / `normalize`; an existing target is backed up when overwritten |
+| `arrange_diagram` | Lay out one page of a saved document with draw.io's own engine (presets or Layout-dialog JSON); backs the file up, returns a cell diff, and leaves a page that already has that shape untouched |
 
 **Three places a diagram appears.**
 
@@ -108,10 +110,11 @@ render that file on open.
 - **draw.io Desktop (optional, recommended)** — when its CLI is installed, the
   Mermaid and CSV tools convert the source on the server and send the preview a
   `#R` XML link, so a Mermaid diagram is drawn by draw.io's own converter and
-  renderer; `save_diagram` can export and verify, and `export_diagram` covers
-  every format. Without it those two tools keep the stock `#create=` link, the
-  preview falls back to rendering Mermaid in this page, and the export tools
-  report that the CLI is missing.
+  renderer; `save_diagram` can export and verify, `export_diagram` covers every
+  format, `convert_diagram` handles Visio / Mermaid / CSV inputs, and
+  `arrange_diagram` runs the editor's layout engine. Without it those two tools
+  keep the stock `#create=` link, the preview falls back to rendering Mermaid
+  in this page, and the file tools report that the CLI is missing.
 
 ## Configuration
 
@@ -130,7 +133,7 @@ Editing `cordis.patch.yml` and recomposing is the whole configuration.
 | `env.DRAWIO_NORMALIZE` | on | `off` keeps the stock `#create=` link for Mermaid and CSV |
 | `env.DRAWIO_CLI_TIMEOUT_MS` | `90000` | Give up on a conversion or export after this; a conversion falls back to the stock `#create=` link, an export reports the timeout |
 
-`toolLoading` is deliberately left at `eager`. The ten descriptions are long
+`toolLoading` is deliberately left at `eager`. The twelve descriptions are long
 (`open_drawio_xml` carries the whole XML ruleset), so `on-demand` would save
 tokens — but this plugin is used frequently enough that paying a `load_tools`
 round trip every time costs more than the tokens.
@@ -139,7 +142,7 @@ round trip every time costs more than the tokens.
 
 | Symptom | Cause and fix |
 |---|---|
-| The ten `mcp__drawio__*` tools are missing | The MCP row is composed at boot. Restart DSH after installing or upgrading. |
+| The twelve `mcp__drawio__*` tools are missing | The MCP row is composed at boot. Restart DSH after installing or upgrading. |
 | `spawn C:\…\node.exe ENOENT` in the DSH log | The row's `cwd` pointed at a directory that does not exist. This version derives it from the bundle itself; if a stale patch still pins a path, remove the override. |
 | A card says *非绘图文件* / *Unexpected token inside opening tag* | The diagram XML is malformed (an unescaped quote inside a `style` is the usual culprit). Ask the agent to re-emit the XML, or fix the attribute. |
 | The sidebar shows XML text instead of the diagram | The profile has no sidebar document-preview package, or `viewer.diagrams.net` is unreachable. The text viewer is the documented fallback. |
@@ -347,12 +350,14 @@ reloads.
 
 ## Limitations
 
-- `open_drawio_*` returns a link and never writes a file. Two tools write:
+- `open_drawio_*` returns a link and never writes a file. Four tools write:
   `save_diagram` writes a `.drawio` (`create` refuses an existing file,
-  `replace` backs it up first and returns a cell-level diff, and `png` /
-  `verify` render it through the draw.io CLI when that is installed), and
-  `export_diagram` turns a saved file into svg / png / pdf / html / xml / jpg
-  through the same CLI, keeping an existing output unless `overwrite` is set.
+  `replace` backs it up first and returns a cell-level diff; `png` / `verify`
+  render it through the CLI), `export_diagram` turns a saved file into svg /
+  png / pdf / html / xml / jpg / json, `convert_diagram` turns a file draw.io
+  opens into a `.drawio`, and `arrange_diagram` lays out one page of a saved
+  document. The last three need draw.io Desktop; a replaced target is backed up
+  first.
 - Opening a diagram always creates a new untitled diagram; it can never modify a
   file saved in the cloud.
 - The page tools accept local paths ending in `.drawio` or `.xml` only.
@@ -421,15 +426,23 @@ network once; the published tarball needs none.
 - **Diagram content never leaves the machine.** The document travels inside the URL
   fragment (`#R…`), which the browser decodes locally; the server never sends it
   anywhere. Only the viewer/editor site and the CDN assets are fetched.
-- **The page tools read and write files the agent names.** `list_pages`, `get_page`
-  and `set_page` accept any path ending in `.drawio` or `.xml`
-  (`runtime/…/pages.js` enforces the suffix, nothing more). They inherit DSH's file
-  policy, so under `read-only` they cannot write; under a permissive preset they can
-  rewrite any matching file the process can reach. Treat a diagram path like any
-  other write the agent proposes.
+- **The file tools read and write files the agent names.** `list_pages`,
+  `get_page`, `set_page`, `save_diagram`, `export_diagram`, `convert_diagram`
+  and `arrange_diagram` accept `.drawio` / `.xml` paths (and `convert_diagram`
+  also reads `.vsdx`, `.mmd` and `.csv`); `runtime/…/pages.js` enforces the page
+  suffixes. They inherit DSH's file policy, so under `read-only` they cannot
+  write; under a permissive preset they can rewrite any matching file the
+  process can reach. Treat a diagram path like any other write the agent
+  proposes.
+- **The CLI runs locally.** The four file-writing tools start the installed
+  draw.io Desktop CLI on the paths the agent names (and on temporary copies),
+  with a private Electron profile. A document's remote images or libraries can
+  be fetched, exactly as opening it in draw.io would; the document itself is
+  never uploaded.
 - **Writes are atomic and structural.** `set_page` refuses a full `<mxfile>` and
   refuses content containing `<diagram>`, and it writes through a temp file plus
-  rename, so a failed edit cannot truncate the original.
+  rename, so a failed edit cannot truncate the original. `save_diagram`,
+  `convert_diagram` and `arrange_diagram` back up a replaced target first.
 - **No browser is opened implicitly.** `DRAWIO_BROWSER=off` is the shipped default;
   only the card's own button opens the editor.
 

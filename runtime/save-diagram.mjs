@@ -198,7 +198,7 @@ function escapeAttribute(value)
   });
 }
 
-function writeAtomic(filePath, data)
+export function writeAtomic(filePath, data)
 {
   const tmpPath = filePath + "." + process.pid + ".tmp";
 
@@ -218,7 +218,7 @@ function writeAtomic(filePath, data)
  * Copies the file beside itself and prunes everything past the newest few, so
  * a long edit session leaves three checkpoints rather than fifty.
  */
-function backup(filePath)
+export function backup(filePath)
 {
   const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
   const target = filePath + ".bak-" + stamp;
@@ -308,14 +308,47 @@ function cellsOf(modelXml)
     const next = modelXml.indexOf("<mxCell", start + 1);
     const end = next < 0 ? modelXml.length : next;
 
-    cells.set(match[1], modelXml.slice(start, end));
+    cells.set(match[1], canonicalCell(modelXml.slice(start, end)));
   }
 
   return cells;
 }
 
+/**
+ * A cell snippet that compares equal across serializers. The CLI reorders
+ * attributes, spaces self-closing tags and re-indents child geometry; none of
+ * that is a change to the diagram, and counting it made an arrange report
+ * every cell as rewritten.
+ */
+function canonicalCell(cell)
+{
+  return String(cell)
+    .replace(/>\s+</g, "><")
+    .replace(/<([a-zA-Z][\w:.-]*)([^>]*?)(\/?)>/g, function(match, tag, attrs, selfClosing)
+    {
+      const pairs = [];
+      const attribute = /([a-zA-Z_:][\w:.-]*)\s*=\s*"([^"]*)"/g;
+      let found;
+
+      while ((found = attribute.exec(attrs)) !== null)
+      {
+        pairs.push([found[1], found[2]]);
+      }
+
+      pairs.sort(function(left, right)
+      {
+        return left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0;
+      });
+
+      const body = pairs.map(function(pair) { return pair[0] + "=\"" + pair[1] + "\""; }).join(" ");
+
+      return "<" + tag + (body === "" ? "" : " " + body) + (selfClosing === "/" ? "/>" : ">");
+    })
+    .trim();
+}
+
 /** Whitespace-only differences should not count as a change. */
-function normalizeModel(xml)
+export function normalizeModel(xml)
 {
   return String(xml).replace(/>\s+</g, "><").trim();
 }

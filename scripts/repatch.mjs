@@ -375,6 +375,193 @@ const server = new Server(`,
     if (name === "list_pages" || name === "get_page" || name === "set_page")`,
         `${MARK}: the export half of the save path.`,
       ],
+      [
+        `// Create the MCP server
+const server = new Server(`,
+        `// ${MARK}: conversion is its own file-level tool.
+tools.push({
+  name: "convert_diagram",
+  description:
+    "Converts a file draw.io opens into a .drawio document with the draw.io " +
+    "CLI: .vsdx (Visio), .mmd/.mermaid, .csv, or an existing .drawio/.xml. " +
+    "Without a Desktop CLI this tool is unavailable. out defaults to " +
+    "<source>.drawio beside the source; a .drawio/.xml source needs an " +
+    "explicit out. An existing target is kept unless overwrite=true, and a " +
+    "replaced target is backed up first. layout (verticalFlow, horizontalFlow, " +
+    "verticalTree, horizontalTree, radialTree, organic, or the Layout dialog's " +
+    "JSON array) and normalize (repair edge parenting, missing edge geometry, " +
+    "clipped containers) apply to every page; a multi-page document is laid " +
+    "out one page per CLI run.",
+  inputSchema:
+  {
+    type: "object",
+    properties:
+    {
+      source: { type: "string", description: "Existing .drawio, .xml, .vsdx, .mmd, .mermaid or .csv file." },
+      out: { type: "string", description: "Target .drawio or .xml path. Default: the source name with a .drawio suffix." },
+      overwrite: { type: "boolean", description: "Default false: an existing target is kept." },
+      layout: { type: "string", description: "Layout preset or Layout-dialog JSON array, applied before writing." },
+      normalize: { type: "boolean", description: "Repair edge parenting, missing edge geometry and clipped containers before writing." },
+    },
+    required: ["source"],
+  },
+});
+
+// Create the MCP server
+const server = new Server(`,
+        `${MARK}: conversion is its own file-level tool.`,
+      ],
+      [
+        `// Create the MCP server
+const server = new Server(`,
+        `// ${MARK}: arranging is its own file-level tool.
+tools.push({
+  name: "arrange_diagram",
+  description:
+    "Arranges one page of a saved .drawio/.xml with the draw.io CLI's layout " +
+    "engine: verticalFlow, horizontalFlow, verticalTree, horizontalTree, " +
+    "radialTree, organic, or the Layout dialog's JSON array. normalize defaults " +
+    "to true and repairs edge parenting, missing edge geometry and clipped " +
+    "containers before the layout. A change backs the file up first and comes " +
+    "back as a cell-level diff; a page that already has that shape is left " +
+    "untouched. page is a 0-based index, name or id (as get_page takes) and " +
+    "defaults to the first page. Needs draw.io Desktop.",
+  inputSchema:
+  {
+    type: "object",
+    properties:
+    {
+      path: { type: "string", description: "Existing .drawio or .xml file." },
+      layout: { type: "string", description: "Layout preset or Layout-dialog JSON array." },
+      page: { type: "string", description: "Page index (0-based), name or id. Default: the first page." },
+      normalize: { type: "boolean", description: "Repair before layout. Default true." },
+    },
+    required: ["path", "layout"],
+  },
+});
+
+// Create the MCP server
+const server = new Server(`,
+        `${MARK}: arranging is its own file-level tool.`,
+      ],
+      [
+        '    if (name === "list_pages" || name === "get_page" || name === "set_page")',
+        `    // ${MARK}: the conversion half of the file tools.
+    if (name === "convert_diagram")
+    {
+      try
+      {
+        const converter = await import(
+          new URL("../../../../convert-diagram.mjs", import.meta.url).href);
+        const converted = await converter.convertDiagram({
+          sourcePath: args?.source,
+          outPath: args?.out,
+          overwrite: args?.overwrite === true,
+          layout: args?.layout,
+          normalize: args?.normalize === true,
+        });
+
+        const lines = [
+          "Converted " + converted.source + " -> " + converted.path +
+            " (" + converted.bytes + " bytes, " + converted.pages + " page" +
+            (converted.pages === 1 ? "" : "s") + ").",
+        ];
+
+        if (converted.layout)
+        {
+          lines.push("Layout: " +
+            (converted.layout.charAt(0) === "[" ? "custom JSON" : converted.layout));
+        }
+        if (converted.normalize) lines.push("Normalize: on");
+        if (converted.backup) lines.push("Backup: " + converted.backup);
+
+        return { content: [{ type: "text", text: lines.join("\\n") }] };
+      }
+      catch (error)
+      {
+        return {
+          content:
+          [
+            {
+              type: "text",
+              text: "Error: " + (error instanceof Error ? error.message : String(error)),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+
+    if (name === "list_pages" || name === "get_page" || name === "set_page")`,
+        `${MARK}: the conversion half of the file tools.`,
+      ],
+      [
+        '    if (name === "list_pages" || name === "get_page" || name === "set_page")',
+        `    // ${MARK}: the arrange half of the file tools.
+    if (name === "arrange_diagram")
+    {
+      try
+      {
+        const arranger = await import(
+          new URL("../../../../arrange-diagram.mjs", import.meta.url).href);
+        const arranged = await arranger.arrangeDiagram({
+          filePath: args?.path,
+          layout: args?.layout,
+          page: args?.page,
+          normalize: args?.normalize !== false,
+        });
+
+        if (!arranged.changed)
+        {
+          return {
+            content:
+            [{
+              type: "text",
+              text: "Unchanged: page " + arranged.pageIndex +
+                (arranged.pageName ? " (" + arranged.pageName + ")" : "") +
+                " in " + arranged.path + " already has that layout.",
+            }],
+          };
+        }
+
+        const lines = [
+          "Arranged page " + arranged.pageIndex +
+            (arranged.pageName ? " (" + arranged.pageName + ")" : "") +
+            " in " + arranged.path + " with " +
+            (arranged.layout.charAt(0) === "[" ? "custom JSON" : arranged.layout) + ".",
+        ];
+
+        if (arranged.pages > 1)
+        {
+          lines.push("Pages: " + arranged.pages + "; only the arranged page changed.");
+        }
+        if (arranged.backup) lines.push("Backup: " + arranged.backup);
+        if (arranged.diff)
+        {
+          lines.push("Diff: +" + arranged.diff.added + " -" + arranged.diff.removed +
+            " ~" + arranged.diff.changed);
+        }
+
+        return { content: [{ type: "text", text: lines.join("\\n") }] };
+      }
+      catch (error)
+      {
+        return {
+          content:
+          [
+            {
+              type: "text",
+              text: "Error: " + (error instanceof Error ? error.message : String(error)),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+
+    if (name === "list_pages" || name === "get_page" || name === "set_page")`,
+        `${MARK}: the arrange half of the file tools.`,
+      ],
     ],
   },
 ]

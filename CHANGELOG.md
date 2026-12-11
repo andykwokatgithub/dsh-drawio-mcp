@@ -4,6 +4,14 @@
 
 ### Added
 
+- `convert_diagram`: turn a `.vsdx`, `.mmd` / `.mermaid`, `.csv`, `.drawio` or
+  `.xml` into a `.drawio` through the draw.io CLI, with optional `layout` and
+  `normalize`. `out` defaults to the source name for non-draw.io sources; an
+  existing target is refused unless `overwrite=true` and backed up when it is
+  replaced; every page is laid out, one CLI run per page.
+- `arrange_diagram`: lay out one page of a saved document with the CLI's own
+  presets or the Layout dialog's JSON. It backs the file up, returns a
+  cell-level diff, and leaves an already-arranged page untouched.
 - `export_diagram` can also write `json`, crop a PDF to the diagram, fit an
   image or PDF into `width`/`height`, set JPEG `quality`, shrink an SVG with
   `optimize` (opt-in: it drops the embedded fonts), and theme the HTML viewer
@@ -21,6 +29,11 @@
   without a restart.
 - `save_diagram` with `png` and `verify` starts the renderer once: the PNG
   export is the proof, and the separate SVG check runs only when it failed.
+
+### Fixed
+
+- The cell-level diff compares cells after canonicalizing attribute order and
+  whitespace, so a CLI round trip no longer reports untouched cells as changed.
 
 ## 0.4.0 — 2026-12-11
 
