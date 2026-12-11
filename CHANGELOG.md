@@ -11,14 +11,13 @@
   a self-contained file matters. SVG is the only format there is: a browser
   cannot write a PDF, only print one, and a control that says "export" should
   neither open a dialog nor hide a round trip.
-  The button is an icon rather than the word "SVG": a disk — the shape every
-  environment has meant by "write a file" — with the format in its label band,
-  where a floppy puts one. Those three letters are the one part of "SVG" that
-  still reads at 20px, and they are set to a fixed width so a different system
-  font cannot move them. The action also lives in `title` and `aria-label`,
-  which now actually resolve through the locale ("导出 SVG" / "Export SVG"); they
-  had never been wired into the label dictionary, so the button announced a bare
-  "SVG" in every language.
+  The button is an icon rather than the word "SVG": an arrow going down into a
+  tray. It cannot say "SVG" — three letters of a format are a smudge at this
+  size, and a disk says where a file goes but not what it is — so it says what
+  the click does, which is take the drawing out into a file. The format lives in
+  `title` and `aria-label`, which now actually resolve through the locale
+  ("导出 SVG" / "Export SVG"); they had never been wired into the label
+  dictionary, so the button announced a bare "SVG" in every language.
   Every control in the bar is drawn now, rather than set in the interface font:
   chevrons for the page steppers, a line and a cross for zoom, the disk, the
   frame and the filled frame. Each carries hover, pressed and keyboard-focus

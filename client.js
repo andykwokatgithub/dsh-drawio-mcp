@@ -826,33 +826,18 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // A disk, not a page: the click writes a file, and a disk is what every
-    // environment has meant by that for forty years. The band across it is the
-    // label slot a floppy has, and the format goes there: at 20px the three
-    // letters are the only part of "SVG" that still reads, so they are set to a
-    // fixed width — a different system font must not change where they land.
+    // Neither a disk nor the word: a floppy says "save somewhere" and cannot say
+    // "SVG" at this size, and three letters of a format are a smudge. So the
+    // button says what it does — the drawing goes down into a file — which is
+    // the one thing a mark in a 16px box can carry. The format is in the title
+    // and the accessible name.
     const ExportSvgIcon = () =>
       h(
         SvgIcon,
-        { size: 20 },
-        h('path', { d: 'M2.8 2.2 H9.3 L11.8 4.7 V11.2 H2.8 Z' }),
-        h('path', { d: 'M5 2.2 V5.2 H9.1 V2.2' }),
-        h('rect', { x: 3.1, y: 6.5, width: 7.8, height: 3.8, rx: 0.6, fill: 'currentColor', stroke: 'none' }),
-        h(
-          'text',
-          {
-            x: 7,
-            y: 9.32,
-            fontSize: 3.5,
-            fontWeight: 700,
-            textLength: 6.6,
-            lengthAdjust: 'spacingAndGlyphs',
-            textAnchor: 'middle',
-            fill: 'var(--dsw-alias-bg-layer-1)',
-            stroke: 'none',
-          },
-          'SVG',
-        ),
+        { size: 16 },
+        h('path', { d: 'M7 2.6 V8.6' }),
+        h('path', { d: 'M4.5 6.1 L7 8.6 L9.5 6.1' }),
+        h('path', { d: 'M3.3 10.3 V11.7 H10.7 V10.3' }),
       )
 
     // The steppers are drawn like everything else in this bar: a font glyph for
