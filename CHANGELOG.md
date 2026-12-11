@@ -4,18 +4,18 @@
 
 ### Added
 
-- **Open in desktop**: the conversation card opens its document as a scratch
-  copy in draw.io Desktop, and the Sidebar opens the real file through its
-  `dsh-resource://` address. The app is launched with the user's own profile,
-  so an already-open window receives the file; saving the Sidebar's file
-  refreshes its preview in place.
+- **Open in desktop**: the conversation card and its turn-tail panel open their
+  document as a scratch copy in draw.io Desktop, and the Sidebar opens the real
+  file through its `dsh-resource://` address. The app is launched with the
+  user's own profile, so an already-open window receives the file; saving the
+  Sidebar's file refreshes its preview in place.
 - A preview whose viewer script cannot load now falls back to the Host: the
   installed Desktop CLI renders the page to SVG, and the preview keeps the same
   surface and controls. The framed viewer remains the last resort.
-- The conversation card's header offers **Download .drawio**: it decodes the
-  card's own `#R` fragment and saves the document as `diagram.drawio`, the file
-  to hand to draw.io Desktop. It is client-side only — no Host round trip and no
-  CLI.
+- The conversation card's header and the turn-tail panel's row offer
+  **Download .drawio**: each decodes its own `#R` fragment and saves the
+  document as `diagram.drawio`, the file to hand to draw.io Desktop. It is
+  client-side only — no Host round trip and no CLI.
 - `export_diagram` also exports a directory in one batch: one CLI run per
   format over every `.drawio`, `.vsdx`, `.mmd`, `.mermaid` or `.csv` under it
   (`recursive` for subfolders), with `out` required and a per-file `timeout`.

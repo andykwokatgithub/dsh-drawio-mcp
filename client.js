@@ -1713,6 +1713,11 @@ window.__ModuleLoader__.load({
       const status = useDesktopStatus()
       const [phase, setPhase] = React.useState('idle')
       const [reason, setReason] = React.useState('')
+      React.useEffect(() => {
+        if (phase !== 'opened' && phase !== 'failed') return undefined
+        const timer = setTimeout(() => setPhase('idle'), phase === 'opened' ? 1500 : 3000)
+        return () => clearTimeout(timer)
+      }, [phase])
       if (status === null || status.available !== true || typeof xml !== 'string') return null
       const label = phase === 'opening'
         ? labels.opening()
@@ -1912,6 +1917,7 @@ window.__ModuleLoader__.load({
     function DiagramPanel({ diagram, index, total, labels }) {
       const [open, setOpen] = React.useState(false)
       const [modal, setModal] = React.useState(false)
+      const xml = useDocumentXml(diagram.editorUrl)
 
       React.useEffect(() => {
         if (!modal) return
@@ -1932,6 +1938,8 @@ window.__ModuleLoader__.load({
           h('span', null, title),
           h('span', { style: barStyles.subtitle }, labels.subtitle()),
         ),
+        h(DownloadButton, { xml, labels }),
+        h(OpenDesktopButton, { xml, labels }),
         h('a', { href: diagram.editorUrl, target: '_blank', rel: 'noreferrer', style: styles.link }, labels.edit()),
         h(
           'button',
@@ -2103,9 +2111,12 @@ window.__ModuleLoader__.load({
       const [reason, setReason] = React.useState('')
       const [hovered, setHovered] = React.useState(false)
       const [focused, setFocused] = React.useState(false)
-      if (status === null || status.available !== true || status.files === false || typeof address !== 'string') {
-        return null
-      }
+      React.useEffect(() => {
+        if (phase !== 'opened' && phase !== 'failed') return undefined
+        const timer = setTimeout(() => setPhase('idle'), phase === 'opened' ? 1500 : 3000)
+        return () => clearTimeout(timer)
+      }, [phase])
+      if (status === null || status.available !== true || typeof address !== 'string') return null
       const label = phase === 'opening'
         ? labels.opening()
         : phase === 'opened'

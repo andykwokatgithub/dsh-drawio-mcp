@@ -111,10 +111,6 @@ export function apply(ctx) {
 
     if (server === undefined || typeof server.register !== 'function') return
 
-    // Set when the workspace-files service is present, so the client knows the
-    // Sidebar's real-file action can be offered as well as the card's XML one.
-    let filesAvailable = false
-
     webCtx.effect(() =>
     {
       const disposers = [
@@ -129,7 +125,7 @@ export function apply(ctx) {
 
             try
             {
-              sendJson(response, 200, { ...(await desktopStatus()), files: filesAvailable })
+              sendJson(response, 200, await desktopStatus())
             }
             catch (error)
             {
@@ -181,6 +177,58 @@ export function apply(ctx) {
             }
           },
         }),
+        server.register({
+          kind: 'exact',
+          path: '/drawio/open-file',
+          auth: 'required',
+          handler: async (request, response, peer) =>
+          {
+            if (request.method !== 'POST') return sendJson(response, 405, { error: 'POST only' })
+            if (!ownerOnly(peer, response)) return
+
+            try
+            {
+              const raw = await readBody(request, 64 * 1024)
+              let payload
+
+              try
+              {
+                payload = JSON.parse(raw)
+              }
+              catch (error)
+              {
+                throw Object.assign(new Error('body must be JSON'), { statusCode: 400 })
+              }
+
+              const address = payload !== null && typeof payload === 'object' && typeof payload.address === 'string'
+                ? payload.address
+                : ''
+              const workspaceFiles = typeof ctx.get === 'function'
+                ? ctx.get('workspaceFiles')
+                : ctx.workspaceFiles
+
+              if (workspaceFiles === undefined || typeof workspaceFiles.scopeOf !== 'function')
+              {
+                throw Object.assign(new Error('workspace files are unavailable'), { statusCode: 503 })
+              }
+
+              const parsed = parseFileAddress(address)
+              const scope = await workspaceFiles.scopeOf(parsed.sessionId)
+
+              if (scope === undefined)
+              {
+                throw Object.assign(new Error('no Session matches that file address'), { statusCode: 404 })
+              }
+
+              await openFile(resolveAddress(address, scope.workspaceRoot))
+              sendJson(response, 200, { opened: true })
+            }
+            catch (error)
+            {
+              respondError(response, error)
+            }
+          },
+        }),
       ]
 
       return () =>
@@ -189,56 +237,5 @@ export function apply(ctx) {
       }
     }, 'drawio: host routes')
 
-    // The real-file action needs the workspace-files service to resolve the
-    // Sidebar's address. It registers separately so a composition without that
-    // service still gets status, render and the card's XML actions.
-    webCtx.inject(['workspaceFiles'], fileCtx =>
-    {
-      filesAvailable = true
-
-      fileCtx.effect(() => server.register({
-        kind: 'exact',
-        path: '/drawio/open-file',
-        auth: 'required',
-        handler: async (request, response, peer) =>
-        {
-          if (request.method !== 'POST') return sendJson(response, 405, { error: 'POST only' })
-          if (!ownerOnly(peer, response)) return
-
-          try
-          {
-            const raw = await readBody(request, 64 * 1024)
-            let payload
-
-            try
-            {
-              payload = JSON.parse(raw)
-            }
-            catch (error)
-            {
-              throw Object.assign(new Error('body must be JSON'), { statusCode: 400 })
-            }
-
-            const address = payload !== null && typeof payload === 'object' && typeof payload.address === 'string'
-              ? payload.address
-              : ''
-            const parsed = parseFileAddress(address)
-            const scope = await fileCtx.workspaceFiles.scopeOf(parsed.sessionId)
-
-            if (scope === undefined)
-            {
-              throw Object.assign(new Error('no Session matches that file address'), { statusCode: 404 })
-            }
-
-            await openFile(resolveAddress(address, scope.workspaceRoot))
-            sendJson(response, 200, { opened: true })
-          }
-          catch (error)
-          {
-            respondError(response, error)
-          }
-        },
-      }), 'drawio: open file route')
-    })
   })
 }

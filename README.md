@@ -96,7 +96,8 @@ The card header also offers **Download .drawio**, which saves the document the
 card is showing for draw.io Desktop to open, and **Open in desktop**, which
 opens the same document in the installed application. To keep it in the
 workspace, the agent can write the XML to a file and the sidebar preview will
-render that file on open.
+render that file on open. The turn panel's row carries the same download and
+desktop actions.
 
 ## Requirements
 
