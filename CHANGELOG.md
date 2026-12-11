@@ -23,10 +23,12 @@
   frame and the filled frame. Each carries hover, pressed and keyboard-focus
   states, and the focus ring appears only for `:focus-visible`, so a pointer
   click does not paint one.
-  The Fit / 1:1 toggle draws the action rather than the state: a frame with its
-  corners pulled in offers Fit, and that same frame with the drawing filling it
-  offers 1:1. A ratio is a number, and three glyphs of one smudge at 16px, so the
-  pair is geometric — the words stay in the tooltip and the accessible name.
+  The Fit / 1:1 toggle shows the action rather than the state: a corner frame
+  offers Fit, and `1:1` offers actual size. The ratio is set in the interface
+  font inside the icon rather than drawn by hand — at 16px a real font's
+  letterforms are the only ones that stay legible, and a hand-drawn "1" reads as
+  an arrow — with `textLength` pinning the width so another system font cannot
+  widen the mark.
 - `export_diagram`: export a saved `.drawio` file to svg / png / pdf / html /
   xml / jpg through the draw.io CLI. The parameters are deliberately eight —
   `format` (or `formats` for several at once), `out`, `scale`, `border`,

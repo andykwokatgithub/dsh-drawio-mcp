@@ -866,12 +866,26 @@ window.__ModuleLoader__.load({
       h(
         SvgIcon,
         { size: 16 },
-        // The pair reads as two answers to one question: Fit is the frame
-        // alone, actual size is that frame with the drawing filling it. A ratio
-        // is a number, and three glyphs of it turn into a smudge at 16px, so
-        // the pair is geometric and the words live in the tooltip.
-        h('rect', { x: 2, y: 2, width: 10, height: 10, rx: 1.2 }),
-        h('rect', { x: 4.1, y: 4.1, width: 5.8, height: 5.8, rx: 0.7 }),
+        // "1:1" set in the interface font, not drawn by hand: at 16px the
+        // letterforms a real font produces are the only ones that stay legible,
+        // and a hand-drawn one reads as an arrow or a pause. `textLength` pins
+        // the width, so a different system font cannot widen the mark.
+        h(
+          'text',
+          {
+            x: 7,
+            y: 10.4,
+            fontSize: 8,
+            fontWeight: 700,
+            textLength: 8.6,
+            lengthAdjust: 'spacingAndGlyphs',
+            textAnchor: 'middle',
+            fontFamily: 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+            fill: 'currentColor',
+            stroke: 'none',
+          },
+          '1:1',
+        ),
       )
 
     const zoomStyles = {
