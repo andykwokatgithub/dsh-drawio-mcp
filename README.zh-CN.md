@@ -32,7 +32,7 @@
 | `search_shapes` | 约一万个库图形，直接返回可用的 style 字符串 |
 | `list_pages` / `get_page` / `set_page` | 按页读写本地 `.drawio` 文件 |
 | `save_diagram` | 把图表写入 `.drawio` 文件；`create`（默认）拒绝覆盖已有文件，`replace` 先备份并返回 cell 级 diff；`png` / `verify` 顺带导出与渲染验证 |
-| `export_diagram` | 用 draw.io 命令行导出 svg / png / pdf / html / xml / jpg / json；SVG 自带字体与图表 XML；支持 PDF 裁剪、宽高适配、JPEG 质量、SVG 压缩与 HTML 主题；已有输出默认保留，需显式 `overwrite` |
+| `export_diagram` | 用 draw.io 命令行导出 svg / png / pdf / html / xml / jpg / json；传目录时批量导出其下所有图（`recursive` 含子目录）到同一个输出目录；SVG 自带字体与图表 XML；支持 PDF 裁剪、宽高适配、JPEG 质量、SVG 压缩与 HTML 主题；已有输出默认保留，需显式 `overwrite` |
 | `convert_diagram` | 把 draw.io 能打开的文件（`.vsdx`、`.mmd` / `.mermaid`、`.csv`、`.drawio`、`.xml`）转成 `.drawio`；可选 `layout` / `normalize`；覆盖已有目标时先备份 |
 | `arrange_diagram` | 用 draw.io 自己的布局引擎整理已保存文档的某一页（预设或 Layout 对话框 JSON）；先备份并返回 cell 级 diff，已经是目标形状的页不动 |
 
@@ -83,7 +83,9 @@ dsh plugin --profile web add link:./dsh-drawio-mcp
 
 agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行的卡片和本轮末尾
 的面板里。点卡片上的 ⤢ 可以整窗查看，点 **在浏览器中编辑** 会交给
-`app.diagrams.net`。想留存的话，让 agent 把 XML 写进文件，右侧栏预览会直接渲染它。
+`app.diagrams.net`。卡片标题栏还提供 **下载 .drawio**，把卡片上的文档存成可以交给
+draw.io Desktop 打开的文件；想留在工作区里，让 agent 把 XML 写进文件，右侧栏预览
+会直接渲染它。
 
 ## 环境要求
 

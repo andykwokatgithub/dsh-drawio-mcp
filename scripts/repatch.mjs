@@ -278,17 +278,22 @@ tools.push({
     "fit the output; quality sets JPEG quality; htmlTheme themes the HTML " +
     "viewer. optimize shrinks an SVG but drops its embedded fonts, so Office " +
     "and Inkscape may show no text — leave it off for a file that has to " +
-    "travel. The html output is a viewer page and still loads the viewer " +
-    "script from the CDN.",
+    "travel. A directory path makes this a batch export: one CLI run per " +
+    "format over every .drawio / .vsdx / .mmd / .mermaid / .csv under it " +
+    "(recursive for " +
+    "subfolders); out is then required, output names are flattened by the CLI, " +
+    "and two sources with the same basename are refused. timeout is the " +
+    "CLI's per-file limit in seconds. The html output is a viewer page and " +
+    "still loads the viewer script from the CDN.",
   inputSchema:
   {
     type: "object",
     properties:
     {
-      path: { type: "string", description: "Existing .drawio or .xml file." },
+      path: { type: "string", description: "Existing .drawio or .xml file, or a directory for a batch export." },
       format: { type: "string", enum: ["svg", "png", "pdf", "html", "xml", "jpg", "json"], description: "Output format. Default: svg." },
       formats: { type: "array", items: { type: "string", enum: ["svg", "png", "pdf", "html", "xml", "jpg", "json"] }, description: "Several formats at once, e.g. svg + png + pdf." },
-      out: { type: "string", description: "Output file (one format) or directory (several)." },
+      out: { type: "string", description: "Output file (one format), or a directory (several formats, and required for a folder path)." },
       scale: { type: "number", description: "Zoom factor." },
       border: { type: "number", description: "Border around the diagram." },
       transparent: { type: "boolean", description: "Transparent background (png / svg)." },
@@ -300,6 +305,8 @@ tools.push({
       quality: { type: "number", description: "JPEG quality, 1-100 (default 90)." },
       optimize: { type: "boolean", description: "Optimize the SVG: smaller, but its embedded fonts are dropped, so Office and Inkscape may show no text." },
       htmlTheme: { type: "string", enum: ["dark", "light", "auto"], description: "Theme of the exported HTML viewer." },
+      recursive: { type: "boolean", description: "For a folder path, also walk subfolders." },
+      timeout: { type: "number", description: "Per-file CLI timeout in seconds; a folder export continues with the next file." },
       page: { type: "string", description: "1-based page index." },
       pages: { type: "string", description: "Page range such as \\"1..3\\" (pdf / json)." },
       allPages: { type: "boolean" },
@@ -338,6 +345,8 @@ const server = new Server(`,
           quality: args?.quality,
           optimize: args?.optimize === true,
           htmlTheme: args?.htmlTheme,
+          recursive: args?.recursive === true,
+          timeout: args?.timeout,
           page: args?.page,
           pages: args?.pages,
           layers: args?.layers,
@@ -347,9 +356,19 @@ const server = new Server(`,
 
         const lines = outputs.map(function(output)
         {
-          return output.error
-            ? output.format + ": failed — " + output.error
-            : output.format + ": " + output.path + " (" + output.bytes + " bytes)";
+          if (output.error)
+          {
+            return output.format + ": failed — " + output.error;
+          }
+
+          if (output.count !== undefined)
+          {
+            return output.format + ": " + output.count + " file(s) in " + output.path +
+              " (" + output.bytes + " bytes" +
+              (output.missing > 0 ? ", " + output.missing + " missing" : "") + ")";
+          }
+
+          return output.format + ": " + output.path + " (" + output.bytes + " bytes)";
         });
 
         return {

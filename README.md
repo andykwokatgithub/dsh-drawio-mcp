@@ -33,7 +33,7 @@ no browser tab opens unless you ask for one.
 | `search_shapes` | ~10,000 library shapes, returned as ready-to-use style strings |
 | `list_pages` / `get_page` / `set_page` | Read and rewrite one page of a local `.drawio` file |
 | `save_diagram` | Write a diagram to a `.drawio` file; `create` (default) refuses an existing file, `replace` backs it up first and returns a cell diff; `png` and `verify` export and render it |
-| `export_diagram` | Export a saved file to svg / png / pdf / html / xml / jpg / json with the draw.io CLI; SVG carries its fonts and the diagram XML; PDF crop, width/height fit, JPEG quality, SVG optimize and HTML theme are available; existing outputs are kept unless `overwrite` |
+| `export_diagram` | Export a saved file to svg / png / pdf / html / xml / jpg / json with the draw.io CLI; a directory path batches every diagram under it (`recursive` for subfolders) into one output folder; SVG carries its fonts and the diagram XML; PDF crop, width/height fit, JPEG quality, SVG optimize and HTML theme are available; existing outputs are kept unless `overwrite` |
 | `convert_diagram` | Convert a file draw.io opens (`.vsdx`, `.mmd` / `.mermaid`, `.csv`, `.drawio`, `.xml`) into a `.drawio`; optional `layout` / `normalize`; an existing target is backed up when overwritten |
 | `arrange_diagram` | Lay out one page of a saved document with draw.io's own engine (presets or Layout-dialog JSON); backs the file up, returns a cell diff, and leaves a page that already has that shape untouched |
 
@@ -91,8 +91,10 @@ Ask for a diagram in plain language:
 The agent calls `mcp__drawio__open_drawio_xml`, and the result renders as a card in
 the tool row plus a panel at the end of the turn. Press ⤢ on the card to open the
 diagram full-window, or **Edit in browser** to hand it to `app.diagrams.net`.
-To keep it, the agent can write the XML to a file and the sidebar preview will
-render that file on open.
+The card header also offers **Download .drawio**, which saves the document the
+card is showing for draw.io Desktop to open. To keep it in the workspace, the
+agent can write the XML to a file and the sidebar preview will render that file
+on open.
 
 ## Requirements
 

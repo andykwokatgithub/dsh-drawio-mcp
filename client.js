@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
           title: 'draw.io 图表',
           subtitle: '对话内生成 · 点开展开预览',
           edit: '在浏览器中编辑',
+          download: '下载 .drawio',
           expand: '展开预览',
           collapse: '收起预览',
           modal: '以窗口查看',
@@ -70,6 +71,7 @@ window.__ModuleLoader__.load({
           title: 'draw.io diagram',
           subtitle: 'Drawn in this conversation · expand to preview',
           edit: 'Edit in browser',
+          download: 'Download .drawio',
           expand: 'Expand preview',
           collapse: 'Collapse preview',
           modal: 'View in window',
@@ -141,6 +143,7 @@ window.__ModuleLoader__.load({
         title: () => fill('title'),
         subtitle: () => fill('subtitle'),
         edit: () => fill('edit'),
+        download: () => fill('download'),
         expand: () => fill('expand'),
         collapse: () => fill('collapse'),
         modal: () => fill('modal'),
@@ -367,6 +370,27 @@ window.__ModuleLoader__.load({
         padding: '7px 12px',
         fontSize: 12,
         color: 'var(--dsw-alias-label-secondary)',
+      },
+      headActions: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        flex: 'none',
+      },
+      // A text action, not a toolbar icon: the header has no 28px control row
+      // and the format is the point, so the label carries it.
+      headButton: {
+        appearance: 'none',
+        border: 0,
+        margin: 0,
+        padding: 0,
+        background: 'transparent',
+        color: 'var(--dsw-alias-brand-primary)',
+        font: 'inherit',
+        fontSize: 12,
+        lineHeight: 1,
+        whiteSpace: 'nowrap',
+        cursor: 'pointer',
       },
       link: {
         color: 'var(--dsw-alias-brand-primary)',
@@ -1523,13 +1547,67 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** The document behind a card, as a .drawio file the user can open. */
+    function downloadXmlFile(name, xml) {
+      const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = name
+      link.rel = 'noopener'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      // The click starts the download; the blob can go shortly after.
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+
+    function DownloadLink({ editorUrl, labels }) {
+      const [xml, setXml] = React.useState(undefined)
+      React.useEffect(() => {
+        if (typeof editorUrl !== 'string') {
+          setXml(null)
+          return
+        }
+        setXml(undefined)
+        let active = true
+        void xmlOfEditorUrl(editorUrl).then(
+          value => { if (active) setXml(value) },
+          () => { if (active) setXml(null) },
+        )
+        return () => { active = false }
+      }, [editorUrl])
+      if (xml === null) return null
+      if (xml === undefined) {
+        // Reserve the label's width while the fragment is inflated, so the
+        // Edit link beside it does not jump once the action appears.
+        return h('span', { style: { ...styles.headButton, visibility: 'hidden' }, 'aria-hidden': 'true' }, labels.download())
+      }
+      return h(
+        'button',
+        {
+          type: 'button',
+          style: styles.headButton,
+          title: labels.download(),
+          'aria-label': labels.download(),
+          onClick: () => downloadXmlFile('diagram.drawio', xml),
+        },
+        labels.download(),
+      )
+    }
+
     function Header({ editorUrl, labels }) {
       return h(
         'div',
         { style: styles.head },
         h('span', null, labels.title()),
         editorUrl
-          ? h('a', { href: editorUrl, target: '_blank', rel: 'noreferrer', style: styles.link }, labels.edit(), ' ↗')
+          ? h(
+              'div',
+              { style: styles.headActions },
+              h(DownloadLink, { editorUrl, labels }),
+              h('a', { href: editorUrl, target: '_blank', rel: 'noreferrer', style: styles.link }, labels.edit(), ' ↗'),
+            )
           : null,
       )
     }

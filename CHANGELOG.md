@@ -4,6 +4,15 @@
 
 ### Added
 
+- The conversation card's header offers **Download .drawio**: it decodes the
+  card's own `#R` fragment and saves the document as `diagram.drawio`, the file
+  to hand to draw.io Desktop. It is client-side only — no Host round trip and no
+  CLI.
+- `export_diagram` also exports a directory in one batch: one CLI run per
+  format over every `.drawio`, `.vsdx`, `.mmd`, `.mermaid` or `.csv` under it
+  (`recursive` for subfolders), with `out` required and a per-file `timeout`.
+  The CLI flattens output into that directory, so two sources with the same
+  basename are refused before anything is written.
 - `convert_diagram`: turn a `.vsdx`, `.mmd` / `.mermaid`, `.csv`, `.drawio` or
   `.xml` into a `.drawio` through the draw.io CLI, with optional `layout` and
   `normalize`. `out` defaults to the source name for non-draw.io sources; an

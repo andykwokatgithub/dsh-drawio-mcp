@@ -27,13 +27,18 @@
 // The CLI writes with its own cwd (a temp directory), so every path is resolved
 // before it is handed over.
 
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { drawioSupports, runDrawio } from "./normalize-via-cli.mjs";
 
 const FORMATS = new Set(["svg", "png", "pdf", "html", "xml", "jpg", "json"]);
 // Formats whose output can carry the diagram XML, and therefore reopen it.
 const EMBEDDABLE = new Set(["svg", "png", "pdf", "json"]);
+// A folder export includes these sources; .xml is left out because a directory
+// of arbitrary XML is not obviously a directory of diagrams.
+const BATCH_SOURCE = /\.(drawio|vsdx|mmd|mermaid|csv)$/i;
+const BATCH_BASE_TIMEOUT_MS = 90_000;
+const BATCH_MAX_TIMEOUT_MS = 30 * 60_000;
 
 /**
  * @param {object} options
@@ -56,6 +61,8 @@ const EMBEDDABLE = new Set(["svg", "png", "pdf", "json"]);
  * @param {number} [options.quality] - JPEG quality, 1-100
  * @param {boolean} [options.optimize] - shrink an SVG at the cost of its embedded fonts
  * @param {string} [options.htmlTheme] - dark | light | auto for the HTML viewer
+ * @param {boolean} [options.recursive] - a folder export also walks subfolders
+ * @param {number} [options.timeout] - per-file CLI timeout, in seconds
  * @returns {Promise<object[]>}
  */
 export async function exportDiagram(options)
@@ -80,6 +87,8 @@ export async function exportDiagram(options)
     quality,
     optimize = false,
     htmlTheme,
+    recursive = false,
+    timeout,
   } = options;
 
   if (typeof rawPath !== "string" || rawPath.trim() === "")
@@ -99,6 +108,15 @@ export async function exportDiagram(options)
   if (formats.length === 0)
   {
     throw new Error("format must be one of: " + [...FORMATS].join(", "));
+  }
+
+  if (statSync(input).isDirectory())
+  {
+    return exportDirectory({
+      input, formats, rawOut, recursive, timeout, scale, border, transparent,
+      theme, size, page, pages, layers, allPages, overwrite, crop, width,
+      height, quality, optimize, htmlTheme,
+    });
   }
 
   const outputs = [];
@@ -129,13 +147,14 @@ export async function exportDiagram(options)
 
     const args = buildArgs({
       format, output, input, scale, border, transparent, theme, size, page, pages,
-      layers, allPages, overwrite, crop, width, height, quality, optimize, htmlTheme,
+      layers, allPages, overwrite, crop, width, height, quality, optimize,
+      htmlTheme, recursive, timeout,
     });
 
     try
     {
       mkdirSync(dirname(output), { recursive: true });
-      await runDrawio(args);
+      await runDrawio(args, batchTimeoutMs(1, timeout));
       outputs.push({ format, path: output, bytes: statSync(output).size });
     }
     catch (error)
@@ -201,9 +220,21 @@ function outputPath(input, format, rawOut, many)
   return out;
 }
 
-function buildArgs({ format, output, input, scale, border, transparent, theme, size, page, pages, layers, allPages, overwrite, crop, width, height, quality, optimize, htmlTheme })
+function buildArgs({ format, output, input, scale, border, transparent, theme, size, page, pages, layers, allPages, overwrite, crop, width, height, quality, optimize, htmlTheme, recursive, timeout })
 {
   const args = ["-x", "-f", format];
+
+  if (recursive === true)
+  {
+    args.push("-r");
+  }
+
+  if (Number.isFinite(Number(timeout)) && Number(timeout) > 0)
+  {
+    // The CLI continues with the next file after this many seconds, which is
+    // what makes a batch over a folder survivable.
+    args.push("--timeout", String(Math.round(Number(timeout))));
+  }
 
   if (EMBEDDABLE.has(format))
   {
@@ -380,6 +411,197 @@ async function unsupportedOption({ format, crop, width, height, quality, optimiz
   }
 
   return null;
+}
+
+/**
+ * A folder export: one CLI run per format over every diagram under `input`.
+ * The CLI flattens output into the target folder, so two sources with the same
+ * basename are refused rather than silently replacing each other.
+ */
+async function exportDirectory(options)
+{
+  const {
+    input, formats, rawOut, recursive, timeout, scale, border, transparent,
+    theme, size, page, pages, layers, allPages, overwrite, crop, width, height,
+    quality, optimize, htmlTheme,
+  } = options;
+
+  if (rawOut == null || String(rawOut).trim() === "")
+  {
+    throw new Error("out directory is required when path is a folder");
+  }
+
+  const out = resolve(String(rawOut));
+
+  if (existsSync(out) && !statSync(out).isDirectory())
+  {
+    throw new Error("out must be a directory for a folder export: " + out);
+  }
+
+  mkdirSync(out, { recursive: true });
+
+  const files = collectSources(input, recursive === true);
+
+  if (files.length === 0)
+  {
+    throw new Error("no .drawio, .vsdx, .mmd, .mermaid or .csv files in " + input +
+      (recursive === true ? "" : " (pass recursive=true to include subfolders)"));
+  }
+
+  const names = new Map();
+
+  for (const file of files)
+  {
+    const base = baseNameOf(file);
+    const key = process.platform === "win32" ? base.toLowerCase() : base;
+    const list = names.get(key) ?? [];
+
+    list.push(file);
+    names.set(key, list);
+  }
+
+  const collision = [...names].find(function(entry) { return entry[1].length > 1; });
+
+  if (collision !== undefined)
+  {
+    throw new Error("batch output is flattened by the CLI, and two sources share the name \"" +
+      collision[0] + "\": " + collision[1].join(", ") +
+      " — split them into differently named files or export them one at a time");
+  }
+
+  const outputs = [];
+
+  for (const format of formats)
+  {
+    const expected = files.map(function(file)
+    {
+      return join(out, baseNameOf(file) + "." + format);
+    });
+
+    if (overwrite !== true)
+    {
+      const existing = expected.filter(function(file) { return existsSync(file); });
+
+      if (existing.length > 0)
+      {
+        outputs.push({
+          format,
+          path: out,
+          error: existing.length + " output(s) already exist, for example " + existing[0] +
+            " — pass overwrite=true to replace them",
+        });
+        continue;
+      }
+    }
+
+    const unsupported = await unsupportedOption({ format, crop, width, height, quality, optimize, htmlTheme });
+
+    if (unsupported !== null)
+    {
+      outputs.push({ format, path: out, error: unsupported });
+      continue;
+    }
+
+    const args = buildArgs({
+      format, output: out, input, scale, border, transparent, theme, size, page,
+      pages, layers, allPages, overwrite, crop, width, height, quality,
+      optimize, htmlTheme, recursive, timeout,
+    });
+
+    try
+    {
+      await runDrawio(args, batchTimeoutMs(files.length, timeout));
+
+      const made = expected
+        .filter(function(file) { return existsSync(file); })
+        .map(function(file) { return { path: file, bytes: statSync(file).size }; });
+
+      if (made.length === 0)
+      {
+        outputs.push({ format, path: out, error: "the CLI produced no " + format + " files" });
+        continue;
+      }
+
+      outputs.push({
+        format,
+        path: out,
+        bytes: made.reduce(function(total, file) { return total + file.bytes; }, 0),
+        count: made.length,
+        missing: expected.length - made.length,
+        samples: made.slice(0, 3).map(function(file) { return file.path; }),
+      });
+    }
+    catch (error)
+    {
+      outputs.push({
+        format,
+        path: out,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  return outputs;
+}
+
+/** The diagram files under a folder, top level only unless recursive. */
+function collectSources(dir, recursive)
+{
+  const found = [];
+
+  const walk = function(current)
+  {
+    let entries;
+
+    try
+    {
+      entries = readdirSync(current, { withFileTypes: true });
+    }
+    catch (error)
+    {
+      return;
+    }
+
+    for (const entry of entries)
+    {
+      const full = join(current, entry.name);
+
+      if (entry.isDirectory())
+      {
+        if (!recursive || entry.name === "node_modules" || entry.name === ".git")
+        {
+          continue;
+        }
+
+        walk(full);
+        continue;
+      }
+
+      if (entry.isFile() && BATCH_SOURCE.test(entry.name))
+      {
+        found.push(full);
+      }
+    }
+  };
+
+  walk(dir);
+  return found.sort();
+}
+
+function baseNameOf(file)
+{
+  return basename(file).replace(/\.[^.]+$/, "");
+}
+
+/** A batch may legitimately take much longer than one file; cap it at 30 min. */
+function batchTimeoutMs(count, timeout)
+{
+  const perFile = Number(timeout) > 0 ? Number(timeout) * 1000 : 0;
+  const base = perFile > 0
+    ? perFile * count + 30_000
+    : count * 15_000 + 30_000;
+
+  return Math.min(BATCH_MAX_TIMEOUT_MS, Math.max(BATCH_BASE_TIMEOUT_MS, base));
 }
 
 /** The path a caller can hand to the export tool, resolved the same way. */
