@@ -850,7 +850,18 @@ window.__ModuleLoader__.load({
         touchAction: 'none',
       },
       surface: { position: 'relative', margin: '12px auto' },
-      tools: { position: 'absolute', bottom: 8, display: 'flex', gap: 6, zIndex: 2 },
+      // Centred under the drawing. It stays there at every zoom: the bar's
+      // position is part of the surface, and a control that moves when the
+      // user zooms reads as the surface answering something they did not ask.
+      tools: {
+        position: 'absolute',
+        bottom: 8,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        display: 'flex',
+        gap: 6,
+        zIndex: 2,
+      },
       group: {
         display: 'flex',
         alignItems: 'center',
@@ -999,13 +1010,6 @@ window.__ModuleLoader__.load({
       })
       const [mode, setMode] = React.useState('fit')
 
-      // Where the controls sit. Centred under the drawing while the whole
-      // drawing is visible — that is where the eye is, and on a wide preview a
-      // corner bar sits far from a small drawing. Once it no longer fits, the
-      // canvas is something the user scrolls, and the bar steps into the corner
-      // rather than covering the middle of the picture.
-      const [pinned, setPinned] = React.useState(false)
-
       const apply = React.useCallback((next, anchor) => {
         const frame = frameRef.current
         const surface = surfaceRef.current
@@ -1023,7 +1027,6 @@ window.__ModuleLoader__.load({
         surface.style.height = view.height * scale + 'px'
         const svg = surface.firstElementChild
         if (svg !== null) svg.style.transform = 'scale(' + scale + ')'
-        setPinned(view.width * scale > frame.clientWidth + 0.5 || view.height * scale > frame.clientHeight + 0.5)
         frame.scrollLeft = held.x * scale - (point.x - box.left)
         frame.scrollTop = held.y * scale - (point.y - box.top)
       }, [])
@@ -1290,13 +1293,7 @@ window.__ModuleLoader__.load({
           },
           h('div', { ref: surfaceRef, style: zoomStyles.surface }),
         ),
-        h('div', {
-          style: pinned
-            // The drawing scrolls: sit in the corner, clear of its middle.
-            ? { ...zoomStyles.tools, right: 8 }
-            // The whole drawing is visible: sit under its centre.
-            : { ...zoomStyles.tools, left: '50%', transform: 'translateX(-50%)' },
-        },
+        h('div', { style: zoomStyles.tools },
           pager,
           exportTools,
           h('div', { style: zoomStyles.group },

@@ -50,9 +50,9 @@ already showing, at its natural size, with no Host round trip and no CLI. The
 button names itself in a tooltip and to a screen reader, and carries hover,
 press and keyboard-focus states.
 
-The bar itself follows the drawing: centred under it while the whole drawing
-fits, and moved to the corner once the surface scrolls, so it never sits over
-the middle of a picture it cannot show in full.
+The bar sits centred under the drawing, at every zoom. It does not move when the
+surface scrolls: a control that shifts while the user is zooming reads as the
+surface answering something they did not ask.
 
 **No browser unless asked.** `DRAWIO_BROWSER=off` keeps the server from opening a
 tab; the card's own *Edit in browser* button is the only thing that opens the
