@@ -875,12 +875,15 @@ window.__ModuleLoader__.load({
           'text',
           {
             x: 7,
-            // The baseline sits where the glyph's ink centres on 7; the first
-            // version was a third of a unit low.
-            y: 10.06,
-            fontSize: 8,
-            fontWeight: 700,
-            textLength: 8.6,
+            // Baseline where the ink centres on 7, and weight 800 to meet the
+            // 1.6px stroke of the marks beside it: at 700 the digits read
+            // lighter than the ± they sit between, which is what made them look
+            // small. The size moves with it a little; the ink stays inside the
+            // bar's 8.6–9.6 band.
+            y: 10.5,
+            fontSize: 8.2,
+            fontWeight: 800,
+            textLength: 8.8,
             lengthAdjust: 'spacingAndGlyphs',
             textAnchor: 'middle',
             fontFamily: 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',

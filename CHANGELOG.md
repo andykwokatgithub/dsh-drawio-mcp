@@ -22,9 +22,11 @@
   chevrons for the page steppers, a line and a cross for zoom, the download
   arrow, the frame and the digits. They share one metric — a 16px canvas in one
   14-unit box, so every mark lands on the same 1.6px stroke, every glyph's ink
-  spans 8.6–9.6 units, and each is centred on the button. The page caret inside
-  the `1/3` control is the one exception: it is a mark in a 12px text control and
-  is sized to that text, not to the icons.
+  spans 8.6–9.6 units, and each is centred on the button. Two marks sit outside
+  that on purpose: `1:1` runs at 10.5 units and weight 800, because type has to
+  be bolder and slightly larger than a 1.6px stroke before it reads as equal to
+  it; and the page caret inside the `1/3` control keeps a 1.2px stroke, because
+  it is a mark in a 12px text control and is sized to that text, not to the icons.
   Every control carries hover, pressed and keyboard-focus states, and the focus
   ring appears only for `:focus-visible`, so a pointer click does not paint one.
   The Fit / 1:1 toggle shows the action rather than the state: a corner frame
