@@ -11,7 +11,7 @@
 把官方 [draw.io MCP 服务器](https://github.com/jgraph/drawio-mcp)（`@drawio/mcp`）
 以 stdio MCP 的形式接进 DeepSeek Harness，并把它的产出渲染在对话里：工具行里的
 内联卡片、每轮末尾的可折叠面板，以及右侧栏对已保存 `.drawio` 文件的预览。agent
-通过 `mcp__drawio__*` 下的八个工具画图；你不用离开对话就能看图，除非主动点按钮，
+通过 `mcp__drawio__*` 下的九个工具画图；你不用离开对话就能看图，除非主动点按钮，
 不会弹出浏览器标签页。
 
 **目录** · [功能](#功能) · [安装](#安装) · [快速上手](#快速上手) ·
@@ -21,7 +21,7 @@
 
 ## 功能
 
-**八个 MCP 工具。**
+**九个 MCP 工具。**
 
 | 工具 | 作用 |
 |---|---|
@@ -31,6 +31,7 @@
 | `get_drawio_reference` | 取回完整的 XML / Mermaid 写作参考 |
 | `search_shapes` | 约一万个库图形，直接返回可用的 style 字符串 |
 | `list_pages` / `get_page` / `set_page` | 按页读写本地 `.drawio` 文件 |
+| `save_diagram` | 把图表写入 `.drawio` 文件；`create`（默认）拒绝覆盖已有文件，`replace` 先备份并返回 cell 级 diff；`png` / `verify` 顺带导出与渲染验证 |
 
 **图表出现的三个位置。**
 
@@ -274,12 +275,14 @@ viewer 自带的浮动工具栏（缩放、自适应、打印）在面板里可�
 
 ## 已知限制
 
-- 没有保存工具：`open_drawio_*` 只返回链接，从不写文件。要产出 `.drawio` 文件是
-  另一步（写出 XML，再用 `list_pages` / `get_page` 校验）。
+- `open_drawio_*` 只返回链接，从不写文件。唯一会写盘的是 `save_diagram`：
+  `create`（默认）拒绝覆盖已有文件，`replace` 先备份再改并返回 cell 级 diff；
+  `png` / `verify` 在装了 draw.io 命令行时顺带导出与渲染验证。
 - 打开的图永远是新的未命名图，无法修改保存在云端的文件。
 - 页面工具只接受以 `.drawio` 或 `.xml` 结尾的本地路径。
-- 导出 PNG / SVG / PDF 不属于这个服务器。`scripts/render.mjs` 本地支持 PNG；其他
-  格式需要 draw.io Desktop 的命令行。
+- 导出不是独立工具：`save_diagram` 加 `png: true` 会经 draw.io 命令行导出 PNG
+  （需装 Desktop），`scripts/render.mjs` 不依赖命令行也能本地出 PNG；SVG / PDF
+  仍走命令行。
 - 预览是只读的。渲染由 draw.io 的 viewer 脚本在本页内完成
   （`viewer.diagrams.net/js/viewer-static.min.js`），所以需要能访问那个站点；访问
   不到时回退为内嵌 viewer，同样依赖它。没有侧栏文档预览包的 profile 只是不认领

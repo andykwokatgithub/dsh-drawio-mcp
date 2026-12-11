@@ -97,6 +97,168 @@ const ANSWER_NOTE = (OPEN_BROWSER ? "The user sees the diagram in draw.io" :
     const url = generateDrawioUrl(content, type, { lightbox, dark });`,
         `${MARK}: Mermaid and CSV are converted`,
       ],
+      [
+        `// Create the MCP server
+const server = new Server(`,
+        `// ${MARK}: the tools above only return links. This one writes
+// a .drawio file, so a diagram can outlive the conversation.
+tools.push({
+  name: "save_diagram",
+  description:
+    "Writes a diagram to a .drawio file on disk. The open_drawio_* tools never " +
+    "touch the disk, so call this when the diagram should be kept. Defaults to " +
+    "mode=\\"create\\", which refuses an existing file; pass mode=\\"replace\\" (and " +
+    "optionally page) to swap one page of an existing file — it is backed up " +
+    "first and the result comes back as a cell-level diff. png=true also exports " +
+    "<name>.png with the diagram embedded; verify=true renders the file once " +
+    "through the draw.io CLI to prove it still draws.",
+  inputSchema:
+  {
+    type: "object",
+    properties:
+    {
+      content:
+      {
+        type: "string",
+        description: "mxGraphModel XML, or a full mxfile whose first page is written.",
+      },
+      path:
+      {
+        type: "string",
+        description: "Target .drawio or .xml path.",
+      },
+      mode:
+      {
+        type: "string",
+        enum: ["create", "replace"],
+        description:
+          "create (default) refuses an existing file; replace swaps one page after backing the file up.",
+      },
+      page:
+      {
+        type: "string",
+        description: "Page name or index for mode=replace. Default: the first page.",
+      },
+      png:
+      {
+        type: "boolean",
+        description: "Also export <name>.png (embedded diagram, 2x).",
+      },
+      verify:
+      {
+        type: "boolean",
+        description: "Render the file once afterwards and fail loudly if it produces no SVG.",
+      },
+    },
+    required: ["content", "path"],
+  },
+});
+
+// Create the MCP server
+const server = new Server(`,
+        `${MARK}: the tools above only return links.`,
+      ],
+      [
+        '    if (name === "list_pages" || name === "get_page" || name === "set_page")',
+        `    // ${MARK}: the disk half of the tools above. Kept ahead of
+    // the page tools because it takes its own arguments and returns early.
+    if (name === "save_diagram")
+    {
+      try
+      {
+        const saver = await import(
+          new URL("../../../../save-diagram.mjs", import.meta.url).href);
+        const saved = await saver.saveDiagram({
+          filePath: args?.path,
+          content: args?.content,
+          mode: args?.mode,
+          page: args?.page,
+          png: args?.png === true,
+          verify: args?.verify === true,
+        });
+
+        const lines = [];
+
+        if (saved.skipped)
+        {
+          lines.push("Unchanged: " + saved.path + " already holds this page (" +
+            saved.pages + " page" + (saved.pages === 1 ? "" : "s") + ").");
+        }
+        else
+        {
+          lines.push("Saved " + saved.path + " (" + saved.bytes + " bytes, " +
+            saved.pages + " page" + (saved.pages === 1 ? "" : "s") + ").");
+        }
+
+        if (saved.backup) lines.push("Backup: " + saved.backup);
+        if (saved.diff)
+        {
+          lines.push("Diff: +" + saved.diff.added + " -" + saved.diff.removed +
+            " ~" + saved.diff.changed);
+        }
+        if (saved.png)
+        {
+          lines.push(saved.png.error
+            ? "PNG failed: " + saved.png.error
+            : "PNG: " + saved.png.path + " (" + saved.png.bytes + " bytes)");
+        }
+        if (saved.verify)
+        {
+          lines.push(saved.verify.ok
+            ? "Verified: renders " + saved.verify.bytes + " bytes of SVG"
+            : "Verify failed: " + (saved.verify.error ?? "the render produced no SVG"));
+        }
+
+        return { content: [{ type: "text", text: lines.join("\\n") }] };
+      }
+      catch (error)
+      {
+        return {
+          content:
+          [
+            {
+              type: "text",
+              text: "Error: " + (error instanceof Error ? error.message : String(error)),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+
+    if (name === "list_pages" || name === "get_page" || name === "set_page")`,
+        `${MARK}: the disk half of the tools above.`,
+      ],
+      [
+        `      const result = writePageXml(filePath, page, newContent);
+
+      return {
+        content: [{ type: "text", text: \`Updated page \${result.index} ("\${result.name}") in \${filePath}.\` }],
+      };`,
+        `      // ${MARK}: a page swap with no undo is the one edit a
+      // user cannot see coming, so it goes through the same save path as
+      // save_diagram: backup first, then report a cell-level diff.
+      const saver = await import(
+        new URL("../../../../save-diagram.mjs", import.meta.url).href);
+      const saved = await saver.saveDiagram({
+        filePath,
+        content: newContent,
+        mode: "replace",
+        page,
+      });
+
+      return {
+        content: [{
+          type: "text",
+          text: (saved.skipped
+            ? \`Page \${saved.pageIndex} in \${filePath} already holds this content.\`
+            : \`Updated page \${saved.pageIndex} in \${filePath}.\`) +
+            (saved.backup ? \`\\nBackup: \${saved.backup}\` : "") +
+            (saved.diff ? \`\\nDiff: +\${saved.diff.added} -\${saved.diff.removed} ~\${saved.diff.changed}\` : ""),
+        }],
+      };`,
+        `${MARK}: a page swap with no undo`,
+      ],
     ],
   },
 ]

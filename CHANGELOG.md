@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Added
+
+- `save_diagram`, the tool that closes the delivery loop: it writes a diagram to
+  a `.drawio` file, which no other tool ever did. Its defaults are conservative —
+  `mode: "create"` refuses an existing file, so a guessed path cannot overwrite a
+  diagram the user drew by hand. `mode: "replace"` copies the file to
+  `<name>.bak-<stamp>` (three newest kept), swaps one page and returns a
+  cell-level diff. Identical content is not written at all, so repeated calls do
+  not churn the working tree, and the write is atomic. `png: true` exports
+  `<name>.png` with the diagram embedded (`-e -s 2`), and `verify: true` renders
+  the file back through the draw.io CLI and fails when it produces no SVG.
+- `set_page` now goes through the same path: it backs the file up before swapping
+  a page and reports `Diff: +n -n ~n`, so an edit that used to be invisible is
+  now reversible and summarised.
+
 ### Changed
 
 - The Mermaid and CSV tools convert their source to draw.io XML with the draw.io
@@ -36,6 +51,11 @@
   steppers — and closes on a click elsewhere or Escape. Pages stored compressed
   inside `<diagram>` are inflated the same way a share link's fragment is, so an
   editor-saved file pages exactly like an exported one.
+- **View in window** — the turn panel's dialog — is sized by the window instead of
+  a fixed cap: the scrim keeps a 20px margin and the dialog fills it (up to
+  2600px wide), where `min(1400px, 94vw)` × `86vh` left a wide screen's drawing in
+  a box about half its width. Filling the scrim's padded box also keeps a
+  scrollbar's width out of the arithmetic that `100vw` would have counted twice.
 
 ### Fixed
 

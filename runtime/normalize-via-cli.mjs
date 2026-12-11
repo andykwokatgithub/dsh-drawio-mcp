@@ -453,6 +453,28 @@ function run(exe, args, timeoutMs)
   });
 }
 
+/**
+ * Runs the draw.io CLI once, in a private Electron profile so a window the
+ * user has open keeps its single-instance lock. Shared with the save path,
+ * which exports PNG and renders a check SVG the same way.
+ *
+ * @param {string[]} args - draw.io arguments, without the executable
+ * @param {number} [timeoutMs]
+ */
+export async function runDrawio(args, timeoutMs)
+{
+  const exe = findDrawioCli();
+
+  if (!exe)
+  {
+    throw new Error("draw.io is not installed");
+  }
+
+  const profile = join(cacheDir() ?? tmpdir(), "profile");
+
+  await run(exe, ["--user-data-dir=" + profile, "--disable-gpu", ...args], timeoutMs ?? TIMEOUT_MS);
+}
+
 function killTree(child)
 {
   if (process.platform === "win32" && child.pid)

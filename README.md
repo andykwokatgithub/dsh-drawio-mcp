@@ -11,7 +11,7 @@
 Mounts the official [draw.io MCP server](https://github.com/jgraph/drawio-mcp)
 (`@drawio/mcp`) as a stdio MCP server inside DeepSeek Harness, and renders what
 it returns in the conversation: an inline card, a collapsible panel at the turn
-tail, and a sidebar preview for saved `.drawio` files. The agent draws with eight
+tail, and a sidebar preview for saved `.drawio` files. The agent draws with nine
 tools under `mcp__drawio__*`; you look at the result without leaving the chat, and
 no browser tab opens unless you ask for one.
 
@@ -22,7 +22,7 @@ no browser tab opens unless you ask for one.
 
 ## Features
 
-**Eight MCP tools.**
+**Nine MCP tools.**
 
 | Tool | What it does |
 |---|---|
@@ -32,6 +32,7 @@ no browser tab opens unless you ask for one.
 | `get_drawio_reference` | The full XML or Mermaid authoring reference |
 | `search_shapes` | ~10,000 library shapes, returned as ready-to-use style strings |
 | `list_pages` / `get_page` / `set_page` | Read and rewrite one page of a local `.drawio` file |
+| `save_diagram` | Write a diagram to a `.drawio` file; `create` (default) refuses an existing file, `replace` backs it up first and returns a cell diff; `png` and `verify` export and render it |
 
 **Three places a diagram appears.**
 
@@ -115,7 +116,7 @@ Editing `cordis.patch.yml` and recomposing is the whole configuration.
 | `env.DRAWIO_NORMALIZE` | on | `off` keeps the stock `#create=` link for Mermaid and CSV |
 | `env.DRAWIO_CLI_TIMEOUT_MS` | `90000` | Give up on a conversion after this and use the stock `#create=` link |
 
-`toolLoading` is deliberately left at `eager`. The eight descriptions are long
+`toolLoading` is deliberately left at `eager`. The nine descriptions are long
 (`open_drawio_xml` carries the whole XML ruleset), so `on-demand` would save
 tokens — but this plugin is used frequently enough that paying a `load_tools`
 round trip every time costs more than the tokens.
@@ -124,7 +125,7 @@ round trip every time costs more than the tokens.
 
 | Symptom | Cause and fix |
 |---|---|
-| The eight `mcp__drawio__*` tools are missing | The MCP row is composed at boot. Restart DSH after installing or upgrading. |
+| The nine `mcp__drawio__*` tools are missing | The MCP row is composed at boot. Restart DSH after installing or upgrading. |
 | `spawn C:\…\node.exe ENOENT` in the DSH log | The row's `cwd` pointed at a directory that does not exist. This version derives it from the bundle itself; if a stale patch still pins a path, remove the override. |
 | A card says *非绘图文件* / *Unexpected token inside opening tag* | The diagram XML is malformed (an unescaped quote inside a `style` is the usual culprit). Ask the agent to re-emit the XML, or fix the attribute. |
 | The sidebar shows XML text instead of the diagram | The profile has no sidebar document-preview package, or `viewer.diagrams.net` is unreachable. The text viewer is the documented fallback. |
@@ -314,14 +315,16 @@ reloads.
 
 ## Limitations
 
-- There is no save tool: `open_drawio_*` returns a link and never writes a file.
-  Producing a `.drawio` file is a separate step (write the XML, then verify with
-  `list_pages` / `get_page`).
+- `open_drawio_*` returns a link and never writes a file. `save_diagram` is the
+  one tool that writes: `create` (default) refuses an existing file, `replace`
+  backs it up first and returns a cell-level diff, and `png` / `verify` export
+  and render it through the draw.io CLI when that is installed.
 - Opening a diagram always creates a new untitled diagram; it can never modify a
   file saved in the cloud.
 - The page tools accept local paths ending in `.drawio` or `.xml` only.
-- Export to PNG, SVG or PDF is not part of this server. `scripts/render.mjs` covers
-  PNG locally; other formats need draw.io Desktop's CLI.
+- Export is not a standalone tool: `save_diagram` with `png: true` exports a PNG
+  through the draw.io CLI (Desktop installed), `scripts/render.mjs` covers PNG
+  locally without it, and SVG/PDF belong to the CLI.
 - The previews are read-only. Rendering is done in this page by draw.io's viewer
   script (`viewer.diagrams.net/js/viewer-static.min.js`), so that site must be
   reachable; when it is not, the preview falls back to framing the viewer, which
