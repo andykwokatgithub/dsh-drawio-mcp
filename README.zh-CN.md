@@ -297,15 +297,17 @@ viewer 自带的浮动工具栏（缩放、自适应、打印）在面板里可�
 
 ## 已知限制
 
-- `open_drawio_*` 只返回链接，从不写文件。唯一会写盘的是 `save_diagram`：
-  `create`（默认）拒绝覆盖已有文件，`replace` 先备份再改并返回 cell 级 diff；
-  `png` / `verify` 在装了 draw.io 命令行时顺带导出与渲染验证。
+- `open_drawio_*` 只返回链接，从不写文件。会写盘的是两个工具：`save_diagram`
+  写 `.drawio`（`create` 默认拒绝覆盖已有文件，`replace` 先备份再改并返回
+  cell 级 diff，`png` / `verify` 在装了 draw.io 命令行时顺带导出与渲染验证），
+  以及 `export_diagram`——它经同一条命令行把已保存的文件导成 svg / png / pdf /
+  html / xml / jpg，已有输出默认保留，需显式 `overwrite`。
 - 打开的图永远是新的未命名图，无法修改保存在云端的文件。
 - 页面工具只接受以 `.drawio` 或 `.xml` 结尾的本地路径。
-- 导出不是独立工具：`save_diagram` 加 `png: true` 会经 draw.io 命令行导出 PNG
-  （需装 Desktop），`scripts/render.mjs` 不依赖命令行也能本地出 PNG；SVG / PDF
-  文件仍走命令行（`export_diagram`）。预览自带的按钮只导出 SVG —— 在那种位置放
-  PDF，要么变成打印对话框，要么在「导出」背后藏一趟 Host 往返。
+- 预览自带的按钮只导出 SVG：浏览器写不了 PDF；在那种位置放 PDF，要么变成打印
+  对话框，要么在「导出」背后藏一趟 Host 往返。要 PDF 或 PNG 成品，用
+  `export_diagram`（draw.io 命令行），或 `scripts/render.mjs`（无头 Edge，
+  不需要命令行）。
 - 预览是只读的。渲染由 draw.io 的 viewer 脚本在本页内完成
   （`viewer.diagrams.net/js/viewer-static.min.js`），所以需要能访问那个站点；访问
   不到时回退为内嵌 viewer，同样依赖它。没有侧栏文档预览包的 profile 只是不认领

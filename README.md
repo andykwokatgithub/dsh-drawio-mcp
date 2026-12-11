@@ -344,18 +344,20 @@ reloads.
 
 ## Limitations
 
-- `open_drawio_*` returns a link and never writes a file. `save_diagram` is the
-  one tool that writes: `create` (default) refuses an existing file, `replace`
-  backs it up first and returns a cell-level diff, and `png` / `verify` export
-  and render it through the draw.io CLI when that is installed.
+- `open_drawio_*` returns a link and never writes a file. Two tools write:
+  `save_diagram` writes a `.drawio` (`create` refuses an existing file,
+  `replace` backs it up first and returns a cell-level diff, and `png` /
+  `verify` render it through the draw.io CLI when that is installed), and
+  `export_diagram` turns a saved file into svg / png / pdf / html / xml / jpg
+  through the same CLI, keeping an existing output unless `overwrite` is set.
 - Opening a diagram always creates a new untitled diagram; it can never modify a
   file saved in the cloud.
 - The page tools accept local paths ending in `.drawio` or `.xml` only.
-- Export is not a standalone tool: `save_diagram` with `png: true` exports a PNG
-  through the draw.io CLI (Desktop installed), `scripts/render.mjs` covers PNG
-  locally without it, and SVG / PDF files belong to the CLI (`export_diagram`).
-  The preview's own button exports SVG only — a PDF there would mean either a
-  print dialog or a Host round trip behind a control that says "export".
+- The preview's own button exports SVG only: a browser cannot write a PDF, and a
+  PDF control there would mean either a print dialog or a Host round trip behind
+  a control that says "export". A PDF or PNG deliverable comes from
+  `export_diagram` through the CLI, or from `scripts/render.mjs` (PNG, headless
+  Edge) without it.
 - The previews are read-only. Rendering is done in this page by draw.io's viewer
   script (`viewer.diagrams.net/js/viewer-static.min.js`), so that site must be
   reachable; when it is not, the preview falls back to framing the viewer, which

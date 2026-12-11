@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-11
 
 ### Added
 
@@ -123,6 +123,10 @@
   produced no page, or one that failed to render, now shows the framed viewer or
   the failure line. Only an `#R` link carries a document this page can draw, and
   every other shape is decided before the local renderer is asked.
+- The README's limitations still said export was not a standalone tool, and that
+  `save_diagram` was the only tool that writes, after `export_diagram` shipped.
+  Both now describe the two tools, and the export bullet is only about the
+  preview button that stays SVG-only.
 
 ## 0.3.2 — 2026-12-08
 
