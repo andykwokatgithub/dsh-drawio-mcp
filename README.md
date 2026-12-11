@@ -44,12 +44,11 @@ no browser tab opens unless you ask for one.
   Sidebar's Files page shows the diagram instead of its XML.
 
 Every preview carries its own controls: zoom, a Fit / 1:1 toggle, drag to pan,
-the page list when a file holds more than one page, and two icon buttons that
-take the drawing out as **SVG** or **PDF**. SVG needs nothing but the page; PDF
-is written by the Host through the draw.io CLI when it is installed, and falls
-back to the browser's print dialog when it is not. Both name themselves in a
-tooltip and to a screen reader, and carry hover, press and keyboard-focus
-states.
+the page list when a file holds more than one page, and an icon button that
+takes the drawing out as **SVG**: it serializes the picture the surface is
+already showing, at its natural size, with no Host round trip and no CLI. The
+button names itself in a tooltip and to a screen reader, and carries hover,
+press and keyboard-focus states.
 
 **No browser unless asked.** `DRAWIO_BROWSER=off` keeps the server from opening a
 tab; the card's own *Edit in browser* button is the only thing that opens the
@@ -106,9 +105,7 @@ render that file on open.
   Mermaid and CSV tools convert the source on the server and send the preview a
   `#R` XML link, so a Mermaid diagram is drawn by draw.io's own converter and
   renderer. Without it those two tools keep the stock `#create=` link and the
-  preview falls back to rendering Mermaid in this page. The preview's **PDF**
-  button uses the same CLI: installed, it downloads a real PDF; absent, it opens
-  the print dialog and says so.
+  preview falls back to rendering Mermaid in this page.
 
 ## Configuration
 
@@ -233,45 +230,19 @@ nothing.
 
 ### Exporting what is on screen
 
-The two icon buttons in a preview's corner take the drawing out of the
-conversation.
+The icon button in a preview's corner takes the drawing out of the conversation
+as **SVG**. It clones the picture the surface is already showing and downloads it
+at its natural size: no Host round trip, no CLI, nothing to install.
 
-**SVG** clones the picture the surface is already showing and downloads it at its
-natural size: no Host round trip, no CLI. Its fonts are referenced rather than
-embedded, so it is the file to look at rather than the file to send.
+That is deliberately the only format. A browser cannot write a PDF — only print
+one — so a "PDF" button either opens a dialog or hides a round trip to the draw.io
+CLI, and neither belongs in a control that says "export". A file that has to be a
+PDF comes from `export_diagram`, which runs the real renderer and embeds the
+fonts and the diagram along with it.
 
-**PDF** is a real file, and it is the Host that writes it. The page posts the XML
-of the document to `/drawio/pdf`; the bundle runs
-`drawio -x -f pdf -e --crop -a` against a temporary copy and answers with the
-bytes, so the click ends in Downloads instead of a dialog. `--crop` is what makes
-that usable — without it the page is A4 and a wide diagram is scaled onto it —
-`-e` keeps the diagram inside the file, reopenable in draw.io, and `-a` exports
-every page: a multi-page document comes out as one sheet per page, because the
-page on screen is only a view of it. The Client lifts every page back into one
-`<mxfile>` before posting. The CLI is Electron and one export takes seconds, so
-the button disables itself and spins while it waits, and the route runs one at a
-time.
-
-`--crop` also leaves the drawing hard against all four edges, and the CLI's `-b`
-is ignored when it is set. So the finished file is given a 28 pt (~10 mm) margin
-by appending a PDF revision: every page object is restated with a wider
-`/MediaBox` and a new cross-reference stream points at the restated pages.
-Nothing is re-rendered and no existing byte moves; a file whose shape is not one
-this can restate comes back unpadded rather than broken. The print fallback below
-uses the same margin, so both paths hand out the same sheet.
-
-A browser cannot write a PDF; it can only print one. When draw.io Desktop is not
-installed the route answers `{ available: false }`, the button relabels itself
-**Print / Save as PDF**, and the click opens the browser's print dialog on a page
-sized to the drawing.
-
-A Mermaid preview exports too, and not by printing: it has no document, so the
-Client posts its source and the Host writes it to a `.mmd`, which the same CLI
-imports into the same PDF. Only a Host without the CLI — or a CSV link, which
-neither imports — falls back to the dialog.
-
-The route keeps the Web server's default authorization — a live Peer — so a
-request from any other site is refused before the CLI is started.
+The SVG carries its fonts by reference rather than embedding them, so it is the
+file to look at rather than the file to send; `export_diagram` is the path for a
+self-contained artifact.
 
 ### Only loaded turns have panels
 
@@ -377,7 +348,9 @@ reloads.
 - The page tools accept local paths ending in `.drawio` or `.xml` only.
 - Export is not a standalone tool: `save_diagram` with `png: true` exports a PNG
   through the draw.io CLI (Desktop installed), `scripts/render.mjs` covers PNG
-  locally without it, and SVG/PDF belong to the CLI.
+  locally without it, and SVG / PDF files belong to the CLI (`export_diagram`).
+  The preview's own button exports SVG only — a PDF there would mean either a
+  print dialog or a Host round trip behind a control that says "export".
 - The previews are read-only. Rendering is done in this page by draw.io's viewer
   script (`viewer.diagrams.net/js/viewer-static.min.js`), so that site must be
   reachable; when it is not, the preview falls back to framing the viewer, which

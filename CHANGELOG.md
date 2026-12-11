@@ -2,52 +2,23 @@
 
 ## Unreleased
 
-### Changed
-
-- The **PDF** button makes a PDF file, not a print dialog. A browser cannot
-  write one — only print one — so the Host does: the page posts the document to
-  `/drawio/pdf`, the bundle runs `drawio -x -f pdf -e --crop -a` against a
-  temporary copy and streams the bytes back. `--crop` keeps each page the
-  drawing's own size instead of A4 (without it a wide diagram is scaled onto
-  paper), `-e` keeps the diagram reopenable in draw.io, and `-a` exports every
-  page: a multi-page document is one file, and a PDF of it missing pages is not
-  that file. The page on screen was only ever a view of the document, so the
-  Client lifts every page back into one `<mxfile>` before posting it.
-  `--crop` also leaves the drawing against all four edges and the CLI's `-b` is
-  ignored by it, so the finished file gets a 28 pt (~10 mm) margin instead: each
-  page object is restated with a wider `/MediaBox` and a new cross-reference
-  stream is appended to point at it — a PDF revision, not a rewrite. One export
-  runs at a time — the CLI is Electron and takes seconds — and the button
-  disables itself with a spinner while it waits.
-  Without draw.io Desktop the route answers `{ available: false }`, the button
-  relabels itself **Print / Save as PDF**, and the print path takes over, with
-  the same margin. That path prints the page on screen: rendering every other
-  page would mean a second viewer pass per page.
-  A Mermaid preview exports from its source, not from a document: the Client
-  posts `{ kind: "mermaid", text }` and the Host writes the source to a `.mmd`,
-  which the same CLI imports. Before this, a Mermaid diagram had no document to
-  hand over, so its PDF button could only print — the one case where the icon
-  fell back while every draw.io preview beside it downloaded a file.
-  The route keeps the Web server's default authorization (a live Peer), so a
-  request from any other site is refused before the CLI is started.
-
 ### Added
 
-- Every preview's toolbar now carries **SVG** and **PDF** beside the zoom
-  controls. SVG serializes the drawing the surface is already showing and
-  downloads it at its natural size, with no Host round trip; its fonts are
-  referenced rather than embedded, so `export_diagram` remains the path when a
-  self-contained file matters.
-  Both are icon buttons rather than the words "SVG" and "PDF": a curve with its
-  two anchors for vector, a page with a folded corner for the document, drawn in
-  the same 14px * 1.4px outlined style as the rest of the plugin rather than
-  pulled from a font. The format is the only thing the picture has to separate,
-  so the action lives in `title` and `aria-label` — which now actually resolve
-  through the locale ("导出 SVG" / "Export SVG"); they were wired into neither
-  label dictionary before, so both buttons always announced the bare "SVG" and
-  "PDF" in every language. Every toolbar control, not just the new two, gained
-  hover, pressed and keyboard-focus states: the focus ring appears only for
-  `:focus-visible`, so a pointer click does not paint one.
+- Every preview's toolbar now carries an **export SVG** button beside the zoom
+  controls. It serializes the drawing the surface is already showing and
+  downloads it at its natural size, with no Host round trip and no CLI; its fonts
+  are referenced rather than embedded, so `export_diagram` remains the path when
+  a self-contained file matters. SVG is the only format there is: a browser
+  cannot write a PDF, only print one, and a control that says "export" should
+  neither open a dialog nor hide a round trip.
+  The button is an icon rather than the word "SVG" — a curve with its two
+  anchors, drawn in the same 14px / 1.4px outlined style as the rest of the
+  plugin rather than pulled from a font. The action lives in `title` and
+  `aria-label`, which now actually resolve through the locale ("导出 SVG" /
+  "Export SVG"); they had never been wired into the label dictionary, so the
+  button announced a bare "SVG" in every language. Every toolbar control, not
+  just this one, gained hover, pressed and keyboard-focus states: the focus ring
+  appears only for `:focus-visible`, so a pointer click does not paint one.
 - `export_diagram`: export a saved `.drawio` file to svg / png / pdf / html /
   xml / jpg through the draw.io CLI. The parameters are deliberately eight —
   `format` (or `formats` for several at once), `out`, `scale`, `border`,

@@ -18,7 +18,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { registerPdfRoute } from './runtime/pdf-route.mjs'
 
 const runtimeDir = fileURLToPath(new URL('./runtime/', import.meta.url))
 
@@ -34,23 +33,4 @@ export function apply(ctx) {
   }
   // Published for `cordis.patch.yml`, which injects it as the MCP row's `cwd`.
   ctx.provide('drawioRuntimeDir', runtimeDir)
-
-  // The PDF button is the one Client feature that cannot live in the page: a
-  // browser has no way to write a PDF file, and the renderer that can is the
-  // draw.io CLI this Host already knows how to find. The route answers whether
-  // that CLI is installed and, when it is, turns one diagram page into a PDF.
-  // Without a Web server (a headless profile) there is nothing to serve, and
-  // the Client keeps its own print dialog.
-  ctx.inject(['webServer'], webCtx => {
-    webCtx.effect(() => {
-      // A route that cannot be claimed must not take the draw.io tools down
-      // with it: the Client reads the missing route as "print instead".
-      try {
-        return registerPdfRoute(webCtx.webServer)
-      } catch (error) {
-        console.error('drawio: the PDF route was not registered:', error)
-        return () => {}
-      }
-    }, 'drawio: PDF route')
-  })
 }
