@@ -5,23 +5,27 @@
 ### Changed
 
 - The **PDF** button makes a PDF file, not a print dialog. A browser cannot
-  write one — only print one — so the Host does: the page posts the XML of the
-  page on screen to `/drawio/pdf`, the bundle runs `drawio -x -f pdf -e --crop`
-  against a temporary copy and streams the bytes back. `--crop` keeps the page
-  the drawing's own size instead of A4 (without it a wide diagram is scaled onto
-  paper), and `-e` keeps the diagram reopenable in draw.io. `--crop` also leaves
-  the drawing against all four edges and the CLI's `-b` is ignored by it, so the
-  finished file gets a 28 pt (~10 mm) margin instead: the page object is
-  restated with a wider `/MediaBox` and a new cross-reference stream is appended
-  to point at it — a PDF revision, not a rewrite. The print fallback uses the
-  same margin, so both paths produce the same sheet. One export runs at a
-  time — the CLI is Electron and takes seconds — and the button disables itself
-  with a spinner while it waits. Without draw.io Desktop the route answers
-  `{ available: false }`, the button relabels itself **Print / Save as PDF**, and
-  the print path takes over; the same happens for a Mermaid preview, which has no
-  draw.io document to hand the CLI. The route keeps the Web server's default
-  authorization (a live Peer), so a request from any other site is refused before
-  the CLI is started.
+  write one — only print one — so the Host does: the page posts the document to
+  `/drawio/pdf`, the bundle runs `drawio -x -f pdf -e --crop -a` against a
+  temporary copy and streams the bytes back. `--crop` keeps each page the
+  drawing's own size instead of A4 (without it a wide diagram is scaled onto
+  paper), `-e` keeps the diagram reopenable in draw.io, and `-a` exports every
+  page: a multi-page document is one file, and a PDF of it missing pages is not
+  that file. The page on screen was only ever a view of the document, so the
+  Client lifts every page back into one `<mxfile>` before posting it.
+  `--crop` also leaves the drawing against all four edges and the CLI's `-b` is
+  ignored by it, so the finished file gets a 28 pt (~10 mm) margin instead: each
+  page object is restated with a wider `/MediaBox` and a new cross-reference
+  stream is appended to point at it — a PDF revision, not a rewrite. One export
+  runs at a time — the CLI is Electron and takes seconds — and the button
+  disables itself with a spinner while it waits.
+  Without draw.io Desktop the route answers `{ available: false }`, the button
+  relabels itself **Print / Save as PDF**, and the print path takes over, with
+  the same margin. That path prints the page on screen: rendering every other
+  page would mean a second viewer pass per page. A Mermaid preview takes it too,
+  since there is no draw.io document to hand the CLI.
+  The route keeps the Web server's default authorization (a live Peer), so a
+  request from any other site is refused before the CLI is started.
 
 ### Added
 

@@ -63,32 +63,17 @@ function pad(pdf, marginPt)
     return pdf;
   }
 
-  const page = pageObjectOf(text);
-  if (page === null)
+  // Every page, not just the first: a multi-page document exports as one page
+  // per sheet, and a margin on only the first sheet is worse than none.
+  const pages = pageObjectsOf(text);
+  if (pages.length === 0)
   {
     return pdf;
   }
 
-  const box = /\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/.exec(page.body);
-  if (box === null)
-  {
-    return pdf;
-  }
-
-  const widened = [
-    round(Number(box[1]) - marginPt),
-    round(Number(box[2]) - marginPt),
-    round(Number(box[3]) + marginPt),
-    round(Number(box[4]) + marginPt),
-  ];
-  const body = page.body.replace(box[0], `/MediaBox [ ${widened.join(" ")} ]`);
-
-  // The restated page keeps its own object number — every reference in the
-  // file (the page tree, links) still names it — and the appended
-  // cross-reference stream takes the first free number.
-  const pageNumber = Number(page.number);
+  // The appended cross-reference stream takes the first free object number.
   const xrefNumber = trailer.size;
-  if (!(pageNumber < xrefNumber))
+  if (pages.some((page) => Number(page.number) >= xrefNumber))
   {
     return pdf;
   }
@@ -102,16 +87,22 @@ function pad(pdf, marginPt)
     length += buffer.length;
   };
 
+  // A restated page keeps its own object number — the page tree and every link
+  // still name it — so only the offset it lives at changes.
+  const entries = [];
+
   append("\n");
-  const restatedOffset = length;
-  append(`${pageNumber} 0 obj\n${body}\nendobj\n`);
+  for (const page of pages)
+  {
+    entries.push({ number: Number(page.number), offset: length });
+    append(`${page.number} 0 obj\n${widen(page.body, marginPt)}\nendobj\n`);
+  }
 
   const xrefOffset = length;
-  const rows = Buffer.concat([
-    row(1, restatedOffset),
-    row(1, xrefOffset),
-  ]);
-  const packed = deflateSync(rows);
+  entries.push({ number: xrefNumber, offset: xrefOffset });
+  entries.sort((left, right) => left.number - right.number);
+
+  const packed = deflateSync(Buffer.concat(entries.map((entry) => row(1, entry.offset))));
 
   const section = [
     `${xrefNumber} 0 obj`,
@@ -122,7 +113,7 @@ function pad(pdf, marginPt)
     `/Root ${trailer.root}`,
     ...(trailer.info === null ? [] : [`/Info ${trailer.info}`]),
     `/W [ 1 4 2 ]`,
-    `/Index [ ${pageNumber} 1 ${xrefNumber} 1 ]`,
+    `/Index [ ${rangesOf(entries.map((entry) => entry.number))} ]`,
     "/Filter /FlateDecode",
     `/Length ${packed.length}`,
     ">>",
@@ -151,6 +142,50 @@ function row(type, offset)
 function round(value)
 {
   return Math.round(value * 1000) / 1000;
+}
+
+/** One page's dict, with its `/MediaBox` pushed out by `marginPt` on every side. */
+function widen(body, marginPt)
+{
+  const box = /\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/.exec(body);
+  if (box === null)
+  {
+    return body;
+  }
+
+  const corners = [
+    round(Number(box[1]) - marginPt),
+    round(Number(box[2]) - marginPt),
+    round(Number(box[3]) + marginPt),
+    round(Number(box[4]) + marginPt),
+  ];
+
+  return body.replace(box[0], `/MediaBox [ ${corners.join(" ")} ]`);
+}
+
+/**
+ * `/Index` pairs: each run of consecutive object numbers as start and length,
+ * in ascending order, which is what the cross-reference stream requires.
+ */
+function rangesOf(numbers)
+{
+  const sorted = [...numbers].sort((left, right) => left - right);
+  const pairs = [];
+
+  for (const number of sorted)
+  {
+    const last = pairs[pairs.length - 1];
+    if (last !== undefined && number === last.start + last.length)
+    {
+      last.length += 1;
+    }
+    else
+    {
+      pairs.push({ start: number, length: 1 });
+    }
+  }
+
+  return pairs.map((pair) => `${pair.start} ${pair.length}`).join(" ");
 }
 
 /**
@@ -187,20 +222,39 @@ function trailerOf(text)
 }
 
 /**
- * The first page object, as long as it is stored plainly. Its dict is read from
- * `obj` to `endobj`, so the MediaBox can be restated without touching anything
- * else it holds — fonts, resources, content streams.
+ * Every page object stored plainly, each with the dict that runs from `<<` to
+ * `endobj` — so its MediaBox can be restated without touching anything else it
+ * holds: fonts, resources, content streams.
+ *
+ * A page that inherits `/MediaBox` from the page tree is skipped rather than
+ * given one: the parent is not ours to restate, and a page without a margin is
+ * better than a page with a guess.
  */
-function pageObjectOf(text)
+function pageObjectsOf(text)
 {
-  const match = /\/Type\s*\/Page(?![a-zA-Z])/.exec(text);
-  if (match === null)
+  const pages = [];
+  const seen = new Set();
+  const pattern = /\/Type\s*\/Page(?![a-zA-Z])/g;
+  let match;
+
+  while ((match = pattern.exec(text)) !== null)
   {
-    return null;
+    const page = objectAround(text, match.index);
+    if (page === null || seen.has(page.number) || !/\/MediaBox/.test(page.body))
+    {
+      continue;
+    }
+    seen.add(page.number);
+    pages.push(page);
   }
 
-  const before = text.slice(0, match.index);
-  // The object header this page belongs to: the nearest one above it.
+  return pages;
+}
+
+/** The object whose body contains `index`, or null when it is not stored plainly. */
+function objectAround(text, index)
+{
+  const before = text.slice(0, index);
   const headers = [...before.matchAll(/(\d+)\s+0\s+obj/g)];
   if (headers.length === 0)
   {
@@ -209,22 +263,20 @@ function pageObjectOf(text)
 
   const header = headers[headers.length - 1];
   const start = header.index;
-  const end = text.indexOf("endobj", match.index);
+  const end = text.indexOf("endobj", index);
   if (end < 0)
   {
     return null;
   }
 
-  // An object stream holds its objects compressed; the text above this page
+  // An object stream holds its objects compressed; the text above this one
   // would then be that stream's own bytes, not the object.
   if (text.slice(start, start + 64).includes("/ObjStm"))
   {
     return null;
   }
 
-  const body = text.slice(text.indexOf("<<", start + header[0].length), end).trim();
-
-  return { number: header[1], body };
+  return { number: header[1], body: text.slice(text.indexOf("<<", start + header[0].length), end).trim() };
 }
 
 function lastIndex(text, needle)

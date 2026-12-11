@@ -241,21 +241,24 @@ natural size: no Host round trip, no CLI. Its fonts are referenced rather than
 embedded, so it is the file to look at rather than the file to send.
 
 **PDF** is a real file, and it is the Host that writes it. The page posts the XML
-of the page on screen to `/drawio/pdf`; the bundle runs
-`drawio -x -f pdf -e --crop` against a temporary copy and answers with the bytes,
-so the click ends in Downloads instead of a dialog. `--crop` is what makes that
-usable — without it the page is A4 and a wide diagram is scaled onto it — and `-e`
-keeps the diagram inside the file, reopenable in draw.io. The CLI is Electron and
-one export takes seconds, so the button disables itself and spins while it waits,
-and the route runs one at a time.
+of the document to `/drawio/pdf`; the bundle runs
+`drawio -x -f pdf -e --crop -a` against a temporary copy and answers with the
+bytes, so the click ends in Downloads instead of a dialog. `--crop` is what makes
+that usable — without it the page is A4 and a wide diagram is scaled onto it —
+`-e` keeps the diagram inside the file, reopenable in draw.io, and `-a` exports
+every page: a multi-page document comes out as one sheet per page, because the
+page on screen is only a view of it. The Client lifts every page back into one
+`<mxfile>` before posting. The CLI is Electron and one export takes seconds, so
+the button disables itself and spins while it waits, and the route runs one at a
+time.
 
 `--crop` also leaves the drawing hard against all four edges, and the CLI's `-b`
 is ignored when it is set. So the finished file is given a 28 pt (~10 mm) margin
-by appending a PDF revision: the page object is restated with a wider
-`/MediaBox` and a new cross-reference stream points at it. Nothing is re-rendered
-and no existing byte moves; a file whose shape is not one this can restate comes
-back unpadded rather than broken. The print fallback below uses the same margin,
-so both paths hand out the same sheet.
+by appending a PDF revision: every page object is restated with a wider
+`/MediaBox` and a new cross-reference stream points at the restated pages.
+Nothing is re-rendered and no existing byte moves; a file whose shape is not one
+this can restate comes back unpadded rather than broken. The print fallback below
+uses the same margin, so both paths hand out the same sheet.
 
 A browser cannot write a PDF; it can only print one. When draw.io Desktop is not
 installed the route answers `{ available: false }`, the button relabels itself

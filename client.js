@@ -595,6 +595,25 @@ window.__ModuleLoader__.load({
       return pages.length === 0 ? [{ id: 'page-1', name: '', xml }] : pages
     }
 
+    /**
+     * Every page of a document as one `<mxfile>` — the file the PDF route
+     * exports, one sheet per page.
+     *
+     * `pagesOfXml` hands back one-page documents, because the preview draws one
+     * page at a time. Each of those is already an `<mxfile>` wrapper, so its
+     * `<diagram>` is lifted into one root instead of being rebuilt: ids and
+     * escaped names stay exactly as the file wrote them.
+     */
+    function documentOfPages(pages) {
+      const diagrams = pages.map((page, position) => {
+        const inner = /^\s*<mxfile[^>]*>([\s\S]*)<\/mxfile>\s*$/.exec(page.xml)
+        if (inner !== null) return inner[1]
+        // A page that arrived as a bare model has no wrapper to lift.
+        return '<diagram id="' + (page.id ?? 'page-' + (position + 1)) + '">' + page.xml + '</diagram>'
+      })
+      return '<mxfile>' + diagrams.join('') + '</mxfile>'
+    }
+
     /** The first SVG the viewer put in `stage`, once it has a real box. */
     function waitForSvg(stage) {
       return new Promise(resolve => {
@@ -1494,6 +1513,11 @@ window.__ModuleLoader__.load({
       const settled = total > 0 ? Math.min(index, total - 1) : 0
       const page = total > 0 ? pages.pages[settled] : null
       const rendered = useDiagramSvg(page === null ? null : page.xml)
+      // What the PDF button exports: the whole file, not the sheet on screen.
+      const pdfDocument = React.useMemo(
+        () => (pages.kind === 'ready' && pages.pages.length > 0 ? documentOfPages(pages.pages) : null),
+        [pages],
+      )
       // A new document starts at its first page rather than at the old index.
       React.useEffect(() => { setIndex(0) }, [pages])
       const active = mermaid === null ? rendered : mermaidRendered
@@ -1502,9 +1526,9 @@ window.__ModuleLoader__.load({
           rendered: active,
           style,
           labels,
-          // The page's own XML, which is what the Host's CLI exports; a Mermaid
-          // preview has none and keeps the print path.
-          pdfXml: page === null ? null : page.xml,
+          // One document, every page, which is what the Host's CLI exports; a
+          // Mermaid preview has none and keeps the print path.
+          pdfXml: pdfDocument,
           // A Mermaid diagram is one drawing: it has no pages to page through.
           pagerInfo: mermaid === null && total > 1
             ? {

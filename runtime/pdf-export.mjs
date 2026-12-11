@@ -122,8 +122,10 @@ async function convert(xml)
   try
   {
     // -e keeps the diagram inside the PDF, so the file can be reopened in
-    // draw.io and edited instead of being a picture of one.
-    await runDrawio(["-x", "-f", "pdf", "-e", "--crop", "-o", output, input], TIMEOUT_MS);
+    // draw.io and edited instead of being a picture of one. -a exports every
+    // page: a multi-page document is one file, and a PDF of it missing pages is
+    // not that file. A single-page document is unaffected.
+    await runDrawio(["-x", "-f", "pdf", "-e", "--crop", "-a", "-o", output, input], TIMEOUT_MS);
 
     return padPdfPage(readFileSync(output), MARGIN_PT);
   }
