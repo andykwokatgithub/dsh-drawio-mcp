@@ -159,6 +159,10 @@ window.__ModuleLoader__.load({
         zoomIn: () => fill('zoomIn'),
         zoomOut: () => fill('zoomOut'),
         fit: () => fill('fit'),
+        // The export controls are icons; these two strings are all a tooltip
+        // and a screen reader get, so they name the action as well as the file.
+        exportSvg: () => fill('exportSvg'),
+        exportPdf: () => fill('exportPdf'),
         prevPage: () => fill('prevPage'),
         nextPage: () => fill('nextPage'),
         pages: () => fill('pages'),
@@ -178,6 +182,8 @@ window.__ModuleLoader__.load({
         zoomIn: () => fill('zoomIn'),
         zoomOut: () => fill('zoomOut'),
         fit: () => fill('fit'),
+        exportSvg: () => fill('exportSvg'),
+        exportPdf: () => fill('exportPdf'),
         prevPage: () => fill('prevPage'),
         nextPage: () => fill('nextPage'),
         pages: () => fill('pages'),
@@ -802,6 +808,52 @@ window.__ModuleLoader__.load({
       return pages
     }
 
+    // Outlined glyphs are drawn rather than taken from a font: a caret or a
+    // diagonal arrow thins out and drifts off-baseline as soon as the browser
+    // substitutes another face. One 14px box, one 1.4px stroke, and
+    // `currentColor`, so a glyph follows whatever state its button is in.
+    function SvgIcon({ children, size = 14 }) {
+      return h(
+        'svg',
+        {
+          width: size,
+          height: size,
+          viewBox: '0 0 14 14',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.4,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': true,
+          focusable: 'false',
+          style: { display: 'block' },
+        },
+        children,
+      )
+    }
+
+    // An export button names its format rather than the click: the click is
+    // always the same one, and the title carries it in words, so the format is
+    // the only thing the picture has to separate. A curve with its two anchors
+    // reads as vector, a page with a folded corner as a document; both fill the
+    // same 1.6–12.4 band, so neither looks smaller than the other in a row.
+    const ExportSvgIcon = () =>
+      h(
+        SvgIcon,
+        {},
+        h('path', { d: 'M3 11 C6.2 11 7.8 3 11 3' }),
+        h('circle', { cx: 3, cy: 11, r: 1.3, fill: 'currentColor', stroke: 'none' }),
+        h('circle', { cx: 11, cy: 3, r: 1.3, fill: 'currentColor', stroke: 'none' }),
+      )
+
+    const ExportPdfIcon = () =>
+      h(
+        SvgIcon,
+        {},
+        h('path', { d: 'M3.7 1.6 H7.9 L10.4 4.1 V12.4 H3.7 Z' }),
+        h('path', { d: 'M7.9 1.6 V4.1 H10.4' }),
+      )
+
     const zoomStyles = {
       frame: {
         position: 'absolute',
@@ -859,6 +911,7 @@ window.__ModuleLoader__.load({
         justifyContent: 'center',
         minWidth: 26,
         height: 26,
+        boxSizing: 'border-box',
         padding: '0 6px',
         border: '1px solid var(--dsw-alias-border-l2)',
         borderRadius: 'var(--dsw-radius-sm)',
@@ -868,6 +921,69 @@ window.__ModuleLoader__.load({
         lineHeight: 1,
         cursor: 'pointer',
       },
+    }
+
+    /**
+     * One control in a zoom or export group.
+     *
+     * Hover, press and focus live in React state because these components carry
+     * inline styles, and a stylesheet injected by a plugin would need a
+     * namespace and a teardown of its own. The ring is conditional on
+     * `:focus-visible`, read at the moment focus lands: a pointer click then
+     * gets hover feedback only, while Tab still paints a ring.
+     */
+    function ToolButton({ label, onClick, children, style, ...rest }) {
+      const [hovered, setHovered] = React.useState(false)
+      const [pressed, setPressed] = React.useState(false)
+      const [ring, setRing] = React.useState(false)
+      const state = pressed
+        ? { background: 'var(--dsw-alias-interactive-bg-active)', color: 'var(--dsw-alias-label-primary)' }
+        : hovered
+          ? { background: 'var(--dsw-alias-interactive-bg-hover)', color: 'var(--dsw-alias-label-primary)' }
+          : null
+      return h(
+        'button',
+        {
+          ...rest,
+          type: 'button',
+          title: label,
+          'aria-label': label,
+          onClick,
+          onPointerEnter: () => setHovered(true),
+          onPointerLeave: () => {
+            setHovered(false)
+            setPressed(false)
+          },
+          onPointerDown: event => { if (event.button === 0) setPressed(true) },
+          onPointerUp: () => setPressed(false),
+          onPointerCancel: () => setPressed(false),
+          onFocus: event => {
+            // A browser without `:focus-visible` throws on the selector; the
+            // ring is painted anyway so the control stays reachable by keyboard.
+            try {
+              setRing(event.currentTarget.matches(':focus-visible'))
+            } catch {
+              setRing(true)
+            }
+          },
+          onBlur: () => setRing(false),
+          style: {
+            ...zoomStyles.button,
+            // The browser's own ring is a fuzzy halo on a 26px control; the
+            // token ring below replaces it, and only while it is warranted.
+            outline: 'none',
+            ...state,
+            ...(ring
+              ? {
+                  outline: '2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary))',
+                  outlineOffset: -2,
+                }
+              : null),
+            ...style,
+          },
+        },
+        children,
+      )
     }
 
     /**
@@ -1046,9 +1162,6 @@ window.__ModuleLoader__.load({
         frame.style.cursor = 'grab'
       }
 
-      const tool = (text, label, onClick) =>
-        h('button', { type: 'button', title: label, 'aria-label': label, onClick, style: zoomStyles.button }, text)
-
       // A caret inside the page control, drawn here rather than taken from the
       // player's own icons: at 8px a font glyph thins out or drifts off-centre.
       const caret = h(
@@ -1079,22 +1192,20 @@ window.__ModuleLoader__.load({
       const pager = pagerInfo === null || pagerInfo === undefined
         ? null
         : h('div', { ref: pagerRef, style: { ...zoomStyles.group, position: 'relative' } },
-            tool('\u2039', labels.prevPage(), pagerInfo.prev),
+            h(ToolButton, { label: labels.prevPage(), onClick: pagerInfo.prev }, '\u2039'),
             h(
-              'button',
+              ToolButton,
               {
-                type: 'button',
-                title: labels.pages(),
-                'aria-label': labels.pages(),
+                label: labels.pages(),
                 'aria-haspopup': 'listbox',
                 'aria-expanded': listOpen,
                 onClick: () => setListOpen(value => !value),
-                style: { ...zoomStyles.button, gap: 3, padding: '0 5px' },
+                style: { gap: 3, padding: '0 5px' },
               },
               h('span', null, (pagerInfo.index + 1) + '/' + pagerInfo.total),
               caret,
             ),
-            tool('\u203A', labels.nextPage(), pagerInfo.next),
+            h(ToolButton, { label: labels.nextPage(), onClick: pagerInfo.next }, '\u203A'),
             listOpen
               ? h(
                   'div',
@@ -1186,8 +1297,8 @@ window.__ModuleLoader__.load({
       }
 
       const exportTools = h('div', { style: zoomStyles.group },
-        tool('SVG', typeof labels.exportSvg === 'function' ? labels.exportSvg() : 'SVG', exportSvg),
-        tool('PDF', typeof labels.exportPdf === 'function' ? labels.exportPdf() : 'PDF', exportPdf),
+        h(ToolButton, { label: labels.exportSvg(), onClick: exportSvg, style: { padding: 0 } }, h(ExportSvgIcon, {})),
+        h(ToolButton, { label: labels.exportPdf(), onClick: exportPdf, style: { padding: 0 } }, h(ExportPdfIcon, {})),
       )
 
       return h(
@@ -1210,9 +1321,9 @@ window.__ModuleLoader__.load({
           pager,
           exportTools,
           h('div', { style: zoomStyles.group },
-            tool('\u2212', labels.zoomOut(), () => zoomBy(1 / 1.25)),
-            tool(toggleLabel, toggleLabel, toggle),
-            tool('+', labels.zoomIn(), () => zoomBy(1.25)),
+            h(ToolButton, { label: labels.zoomOut(), onClick: () => zoomBy(1 / 1.25) }, '\u2212'),
+            h(ToolButton, { label: toggleLabel, onClick: toggle }, toggleLabel),
+            h(ToolButton, { label: labels.zoomIn(), onClick: () => zoomBy(1.25) }, '+'),
           ),
         ),
       )
@@ -1421,29 +1532,9 @@ window.__ModuleLoader__.load({
     }
 
     // ------------------------------------------------- turn-tail preview --
-    // The row's controls are 14px outlined glyphs drawn here rather than font
-    // characters: a caret and a diagonal arrow thin out and drift off-baseline
-    // as soon as the browser substitutes another font.
-    function SvgIcon({ children, size = 14 }) {
-      return h(
-        'svg',
-        {
-          width: size,
-          height: size,
-          viewBox: '0 0 14 14',
-          fill: 'none',
-          stroke: 'currentColor',
-          strokeWidth: 1.4,
-          strokeLinecap: 'round',
-          strokeLinejoin: 'round',
-          'aria-hidden': true,
-          focusable: 'false',
-          style: { display: 'block' },
-        },
-        children,
-      )
-    }
-
+    // The row's controls use the shared outlined glyphs above: a caret and a
+    // diagonal arrow thin out and drift off-baseline as soon as the browser
+    // substitutes another face.
     const ChevronDown = () => h(SvgIcon, {}, h('path', { d: 'M3.5 5.5 L7 9 L10.5 5.5' }))
     const ChevronUp = () => h(SvgIcon, {}, h('path', { d: 'M3.5 8.5 L7 5 L10.5 8.5' }))
     const ExpandIcon = () =>

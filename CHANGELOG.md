@@ -11,6 +11,16 @@
   draw.io CLI — but the SVG is what the viewer drew, so its fonts are
   referenced rather than embedded; `export_diagram` is the path when a
   self-contained file matters.
+  Both are icon buttons rather than the words "SVG" and "PDF": a curve with its
+  two anchors for vector, a page with a folded corner for the document, drawn in
+  the same 14px * 1.4px outlined style as the rest of the plugin rather than
+  pulled from a font. The format is the only thing the picture has to separate,
+  so the action lives in `title` and `aria-label` — which now actually resolve
+  through the locale ("导出 SVG" / "Export SVG"); they were wired into neither
+  label dictionary before, so both buttons always announced the bare "SVG" and
+  "PDF" in every language. Every toolbar control, not just the new two, gained
+  hover, pressed and keyboard-focus states: the focus ring appears only for
+  `:focus-visible`, so a pointer click does not paint one.
 - `export_diagram`: export a saved `.drawio` file to svg / png / pdf / html /
   xml / jpg through the draw.io CLI. The parameters are deliberately eight —
   `format` (or `formats` for several at once), `out`, `scale`, `border`,
