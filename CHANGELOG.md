@@ -2,14 +2,28 @@
 
 ## Unreleased
 
+### Changed
+
+- The **PDF** button makes a PDF file, not a print dialog. A browser cannot
+  write one — only print one — so the Host does: the page posts the XML of the
+  page on screen to `/drawio/pdf`, the bundle runs `drawio -x -f pdf -e --crop`
+  against a temporary copy and streams the bytes back. `--crop` keeps the page
+  the drawing's own size instead of A4 (without it a wide diagram is scaled onto
+  paper), and `-e` keeps the diagram reopenable in draw.io. One export runs at a
+  time — the CLI is Electron and takes seconds — and the button disables itself
+  with a spinner while it waits. Without draw.io Desktop the route answers
+  `{ available: false }`, the button relabels itself **Print / Save as PDF**, and
+  the print path takes over; the same happens for a Mermaid preview, which has no
+  draw.io document to hand the CLI. The route keeps the Web server's default
+  authorization (a live Peer), so a request from any other site is refused before
+  the CLI is started.
+
 ### Added
 
 - Every preview's toolbar now carries **SVG** and **PDF** beside the zoom
   controls. SVG serializes the drawing the surface is already showing and
-  downloads it at its natural size; PDF opens the print dialog on a page sized
-  to that drawing, so "Save as PDF" yields the same picture. Neither needs the
-  draw.io CLI — but the SVG is what the viewer drew, so its fonts are
-  referenced rather than embedded; `export_diagram` is the path when a
+  downloads it at its natural size, with no Host round trip; its fonts are
+  referenced rather than embedded, so `export_diagram` remains the path when a
   self-contained file matters.
   Both are icon buttons rather than the words "SVG" and "PDF": a curve with its
   two anchors for vector, a page with a folded corner for the document, drawn in

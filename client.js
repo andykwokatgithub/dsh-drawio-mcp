@@ -21,6 +21,9 @@ window.__ModuleLoader__.load({
     const DRAWIO_PREVIEW = 'dsh-drawio-mcp/diagram'
     const VIEWER_ORIGIN = 'https://viewer.diagrams.net/'
     const EDITOR_ORIGIN = 'https://app.diagrams.net/'
+    // The Host's PDF route. A page cannot write a PDF file; the Host can,
+    // through the draw.io CLI, and this is where it is asked.
+    const PDF_ROUTE = '/drawio/pdf'
 
     // Visible text goes through the Client locale service; these strings are the
     // registered dictionaries and, for a profile without that service, the
@@ -44,6 +47,7 @@ window.__ModuleLoader__.load({
           fit: '适应',
           exportSvg: '导出 SVG',
           exportPdf: '导出 PDF',
+          printPdf: '打印 / 另存为 PDF',
           prevPage: '上一页',
           nextPage: '下一页',
           pages: '页面',
@@ -62,6 +66,7 @@ window.__ModuleLoader__.load({
           fit: '适应',
           exportSvg: '导出 SVG',
           exportPdf: '导出 PDF',
+          printPdf: '打印 / 另存为 PDF',
           prevPage: '上一页',
           nextPage: '下一页',
           pages: '页面',
@@ -85,6 +90,7 @@ window.__ModuleLoader__.load({
           fit: 'Fit',
           exportSvg: 'Export SVG',
           exportPdf: 'Export PDF',
+          printPdf: 'Print / Save as PDF',
           prevPage: 'Previous page',
           nextPage: 'Next page',
           pages: 'Pages',
@@ -101,6 +107,7 @@ window.__ModuleLoader__.load({
           fit: 'Fit',
           exportSvg: 'Export SVG',
           exportPdf: 'Export PDF',
+          printPdf: 'Print / Save as PDF',
           prevPage: 'Previous page',
           nextPage: 'Next page',
           pages: 'Pages',
@@ -159,10 +166,13 @@ window.__ModuleLoader__.load({
         zoomIn: () => fill('zoomIn'),
         zoomOut: () => fill('zoomOut'),
         fit: () => fill('fit'),
-        // The export controls are icons; these two strings are all a tooltip
-        // and a screen reader get, so they name the action as well as the file.
+        // The export controls are icons; these strings are all a tooltip and a
+        // screen reader get, so they name the action as well as the file.
         exportSvg: () => fill('exportSvg'),
         exportPdf: () => fill('exportPdf'),
+        // The same button, when the Host has no draw.io CLI to write a file
+        // with: then it can only print, and says so.
+        printPdf: () => fill('printPdf'),
         prevPage: () => fill('prevPage'),
         nextPage: () => fill('nextPage'),
         pages: () => fill('pages'),
@@ -184,6 +194,7 @@ window.__ModuleLoader__.load({
         fit: () => fill('fit'),
         exportSvg: () => fill('exportSvg'),
         exportPdf: () => fill('exportPdf'),
+        printPdf: () => fill('printPdf'),
         prevPage: () => fill('prevPage'),
         nextPage: () => fill('nextPage'),
         pages: () => fill('pages'),
@@ -199,6 +210,25 @@ window.__ModuleLoader__.load({
       } catch {
         return undefined
       }
+    }
+
+    // Whether the Host can write a PDF, asked once and remembered for the page:
+    // the answer changes when draw.io is installed, and that is a restart.
+    let pdfRouteSupport
+
+    /** A promise for "the PDF route exists and the CLI is installed". */
+    function pdfRouteAvailable() {
+      if (pdfRouteSupport !== undefined) return pdfRouteSupport
+      pdfRouteSupport = fetch(PDF_ROUTE, {
+        credentials: 'same-origin',
+        headers: { accept: 'application/json' },
+      })
+        .then(response => (response.ok ? response.json() : null))
+        .then(body => body !== null && body.available === true)
+        // A Host without the route, an older build or a blocked request all
+        // mean the same thing here: this page prints instead.
+        .catch(() => false)
+      return pdfRouteSupport
     }
 
     function textOf(block) {
@@ -854,6 +884,45 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M7.9 1.6 V4.1 H10.4' }),
       )
 
+    // A PDF made by the CLI takes seconds, so the button has to say it is
+    // working. A quarter arc over a faint ring, turned by the Web Animations
+    // API: no stylesheet to inject, and nothing to animate for a browser
+    // without it — the still arc plus `aria-busy` still reads as progress.
+    function SpinnerIcon() {
+      const ref = React.useRef(null)
+      React.useEffect(() => {
+        const node = ref.current
+        if (node === null || typeof node.animate !== 'function') return undefined
+        const spin = node.animate(
+          [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
+          { duration: 900, iterations: Infinity },
+        )
+        return () => spin.cancel()
+      }, [])
+      return h(
+        'svg',
+        {
+          ref,
+          width: 14,
+          height: 14,
+          viewBox: '0 0 14 14',
+          'aria-hidden': true,
+          focusable: 'false',
+          style: { display: 'block', transformOrigin: '50% 50%' },
+        },
+        h('circle', {
+          cx: 7, cy: 7, r: 5.2, fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, opacity: 0.25,
+        }),
+        h('path', {
+          d: 'M7 1.8 A5.2 5.2 0 0 1 12.2 7',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.4,
+          strokeLinecap: 'round',
+        }),
+      )
+    }
+
     const zoomStyles = {
       frame: {
         position: 'absolute',
@@ -996,7 +1065,7 @@ window.__ModuleLoader__.load({
      * size — 1:1 is the stage scale inverted, since the surface scales an SVG
      * the viewer already drew for its stage.
      */
-    function ZoomSurface({ rendered, style, labels, pagerInfo }) {
+    function ZoomSurface({ rendered, style, labels, pagerInfo, pdfXml }) {
       const frameRef = React.useRef(null)
       const surfaceRef = React.useRef(null)
       const viewRef = React.useRef({
@@ -1010,6 +1079,23 @@ window.__ModuleLoader__.load({
         actualScale: rendered.oneToOne ?? 1,
       })
       const [mode, setMode] = React.useState('fit')
+
+      // Whether a PDF file is available from the Host. It is one answer for the
+      // page and one for the diagram: a Mermaid preview has no draw.io document
+      // to hand the CLI, so it prints whatever the Host can do.
+      const [pdfHost, setPdfHost] = React.useState(null)
+      const [busy, setBusy] = React.useState(false)
+      const exportable = typeof pdfXml === 'string' && pdfXml !== ''
+      React.useEffect(() => {
+        if (!exportable) return undefined
+        let active = true
+        void pdfRouteAvailable().then(
+          available => { if (active) setPdfHost(available) },
+          () => { if (active) setPdfHost(false) },
+        )
+        return () => { active = false }
+      }, [exportable])
+      const canWritePdf = exportable && pdfHost === true
 
       const apply = React.useCallback((next, anchor) => {
         const frame = frameRef.current
@@ -1256,24 +1342,29 @@ window.__ModuleLoader__.load({
         return name === '' ? 'diagram' : name
       }
 
-      const exportSvg = () => {
-        const picked = surfaceSvg()
-        if (picked === null) return
-        const markup = '<?xml version="1.0" encoding="UTF-8"?>\n' +
-          new XMLSerializer().serializeToString(picked.clone)
-        const blob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' })
+      const download = (blob, name) => {
         const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
-        link.download = fileBase() + '.svg'
+        link.download = name
         link.rel = 'noopener'
         link.click()
         setTimeout(() => URL.revokeObjectURL(url), 5000)
       }
 
-      // PDF goes through the browser's print dialog on a page sized to the
-      // drawing: no PDF library to ship, and the result is the same picture.
-      const exportPdf = () => {
+      const exportSvg = () => {
+        const picked = surfaceSvg()
+        if (picked === null) return
+        const markup = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+          new XMLSerializer().serializeToString(picked.clone)
+        download(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), fileBase() + '.svg')
+      }
+
+      // The fallback: a browser cannot write a PDF, only print one, so the
+      // dialog is the whole of what this page can do alone. The page it prints
+      // is the drawing's own size, not A4, so "save as PDF" yields the picture
+      // rather than the picture on paper.
+      const printPdf = () => {
         const picked = surfaceSvg()
         if (picked === null) return
         const markup = new XMLSerializer().serializeToString(picked.clone)
@@ -1296,9 +1387,57 @@ window.__ModuleLoader__.load({
         }, 300)
       }
 
+      // The real thing: the Host runs the draw.io CLI and hands back a file, so
+      // the click ends in Downloads instead of a dialog. Only asked when the
+      // page has a page's XML and the Host said it has the CLI.
+      const exportPdf = () => {
+        if (!canWritePdf) {
+          printPdf()
+          return
+        }
+        setBusy(true)
+        fetch(PDF_ROUTE, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ xml: pdfXml, name: fileBase() }),
+        })
+          .then(response => (response.ok ? response.blob() : null))
+          .then(blob => {
+            if (blob === null) {
+              // The Host could not export it: this page still can, by printing,
+              // and it says so from now on rather than failing twice. A popup
+              // blocker may refuse this second window, because it opens from a
+              // promise rather than a click — the relabelled button is then the
+              // retry, and that click is a gesture again.
+              setPdfHost(false)
+              printPdf()
+              return
+            }
+            download(blob, fileBase() + '.pdf')
+          })
+          .catch(() => {
+            setPdfHost(false)
+            printPdf()
+          })
+          .finally(() => setBusy(false))
+      }
+
+      const pdfLabel = canWritePdf ? labels.exportPdf() : labels.printPdf()
+
       const exportTools = h('div', { style: zoomStyles.group },
         h(ToolButton, { label: labels.exportSvg(), onClick: exportSvg, style: { padding: 0 } }, h(ExportSvgIcon, {})),
-        h(ToolButton, { label: labels.exportPdf(), onClick: exportPdf, style: { padding: 0 } }, h(ExportPdfIcon, {})),
+        h(
+          ToolButton,
+          {
+            label: pdfLabel,
+            onClick: exportPdf,
+            disabled: busy,
+            'aria-busy': busy ? 'true' : undefined,
+            style: busy ? { padding: 0, opacity: 0.6, cursor: 'progress' } : { padding: 0 },
+          },
+          busy ? h(SpinnerIcon, {}) : h(ExportPdfIcon, {}),
+        ),
       )
 
       return h(
@@ -1359,6 +1498,9 @@ window.__ModuleLoader__.load({
           rendered: active,
           style,
           labels,
+          // The page's own XML, which is what the Host's CLI exports; a Mermaid
+          // preview has none and keeps the print path.
+          pdfXml: page === null ? null : page.xml,
           // A Mermaid diagram is one drawing: it has no pages to page through.
           pagerInfo: mermaid === null && total > 1
             ? {

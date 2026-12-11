@@ -1,0 +1,144 @@
+// One diagram page → one PDF, through the draw.io desktop CLI.
+//
+// A browser cannot write a PDF file. It can print one, and that is what the
+// preview used to do: a dialog the user had to answer. draw.io Desktop can
+// write the file itself, and it is the same renderer the editor uses, so the
+// PDF the toolbar hands out is the one the editor would export — vector paths,
+// CJK glyphs outlined from the same fonts, nothing rasterised.
+//
+// `--crop` is the flag that decides whether this is usable. Without it the
+// page is A4 and a wide diagram is scaled onto it (or tiled across pages);
+// with it the page is the diagram's own size, which is what "export the thing
+// I am looking at" means.
+//
+// The CLI is optional. `pdfAvailable()` answers whether it is installed, and
+// the client keeps its print dialog for the case where it is not.
+//
+// Environment:
+//   DRAWIO_CLI              explicit path to the draw.io executable
+//   DRAWIO_PDF_TIMEOUT_MS   export timeout (default 60000)
+
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { findDrawioCli, runDrawio } from "./normalize-via-cli.mjs";
+
+const TIMEOUT_MS = Number(process.env.DRAWIO_PDF_TIMEOUT_MS) > 0
+  ? Number(process.env.DRAWIO_PDF_TIMEOUT_MS)
+  : 60000;
+
+// A page of a draw.io document is XML; 24 MiB is far past any real file and
+// still bounds what one request can make the CLI open.
+const MAX_XML_BYTES = 24 * 1024 * 1024;
+
+/** Whether the desktop CLI is installed, and therefore whether a PDF is ours to make. */
+export function pdfAvailable()
+{
+  return findDrawioCli() !== null;
+}
+
+// The CLI is Electron. Two exports at once fight over the same private profile
+// and each takes seconds, so requests queue instead of piling up.
+const MAX_QUEUED = 4;
+let tail = Promise.resolve();
+let queued = 0;
+
+/** How many exports are waiting or running; the route uses it to refuse a pile-up. */
+export function pdfQueued()
+{
+  return queued;
+}
+
+/**
+ * The PDF bytes for one page, or a rejection explaining why there are none.
+ *
+ * @param {string} xml - one page, as `<mxfile>` or a bare `<mxGraphModel>`
+ * @returns {Promise<Buffer>}
+ */
+export function pdfOfXml(xml)
+{
+  if (typeof xml !== "string" || xml.trim() === "")
+  {
+    return Promise.reject(new Error("the diagram is empty"));
+  }
+
+  if (Buffer.byteLength(xml, "utf8") > MAX_XML_BYTES)
+  {
+    return Promise.reject(new Error("the diagram is too large to export"));
+  }
+
+  if (!/^\s*<(?:mxfile|mxGraphModel)\b/.test(xml))
+  {
+    return Promise.reject(new Error("the request does not carry a draw.io document"));
+  }
+
+  return enqueue(() => convert(xml));
+}
+
+function enqueue(job)
+{
+  if (queued >= MAX_QUEUED)
+  {
+    return Promise.reject(new Error("busy"));
+  }
+
+  queued += 1;
+
+  const run = tail.then(job).finally(() => { queued -= 1; });
+
+  // The queue's own chain never rejects: one failed export must not cancel the
+  // next one waiting behind it.
+  tail = run.then(() => {}, () => {});
+
+  return run;
+}
+
+async function convert(xml)
+{
+  const stamp = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const dir = join(tmpdir(), "dsh-drawio-mcp-pdf");
+  const input = join(dir, `page-${stamp}.drawio`);
+  const output = join(dir, `page-${stamp}.pdf`);
+
+  try
+  {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(input, xml, "utf8");
+  }
+  catch (error)
+  {
+    cleanup(input, output);
+
+    throw new Error("the export could not be staged: " + message(error));
+  }
+
+  try
+  {
+    // -e keeps the diagram inside the PDF, so the file can be reopened in
+    // draw.io and edited instead of being a picture of one.
+    await runDrawio(["-x", "-f", "pdf", "-e", "--crop", "-o", output, input], TIMEOUT_MS);
+
+    return readFileSync(output);
+  }
+  catch (error)
+  {
+    throw new Error("draw.io could not export this diagram: " + message(error));
+  }
+  finally
+  {
+    cleanup(input, output);
+  }
+}
+
+function message(error)
+{
+  return error instanceof Error ? error.message : String(error);
+}
+
+function cleanup()
+{
+  for (const file of arguments)
+  {
+    try { unlinkSync(file); } catch (error) { /* already gone */ }
+  }
+}

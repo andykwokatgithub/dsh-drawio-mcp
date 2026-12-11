@@ -45,9 +45,11 @@ no browser tab opens unless you ask for one.
 
 Every preview carries its own controls: zoom, a Fit / 1:1 toggle, drag to pan,
 the page list when a file holds more than one page, and two icon buttons that
-take the drawing out as **SVG** or **PDF** — without the draw.io CLI. Both name
-themselves in a tooltip and to a screen reader, and carry hover, press and
-keyboard-focus states.
+take the drawing out as **SVG** or **PDF**. SVG needs nothing but the page; PDF
+is written by the Host through the draw.io CLI when it is installed, and falls
+back to the browser's print dialog when it is not. Both name themselves in a
+tooltip and to a screen reader, and carry hover, press and keyboard-focus
+states.
 
 **No browser unless asked.** `DRAWIO_BROWSER=off` keeps the server from opening a
 tab; the card's own *Edit in browser* button is the only thing that opens the
@@ -104,7 +106,9 @@ render that file on open.
   Mermaid and CSV tools convert the source on the server and send the preview a
   `#R` XML link, so a Mermaid diagram is drawn by draw.io's own converter and
   renderer. Without it those two tools keep the stock `#create=` link and the
-  preview falls back to rendering Mermaid in this page.
+  preview falls back to rendering Mermaid in this page. The preview's **PDF**
+  button uses the same CLI: installed, it downloads a real PDF; absent, it opens
+  the print dialog and says so.
 
 ## Configuration
 
@@ -226,6 +230,33 @@ The claim is a suffix, not a file type: the viewer menu still lists the plain te
 implementation, so the XML source is one click away and an unrelated file merely
 named `*.drawio` says so — with the same escape hatch named — instead of drawing
 nothing.
+
+### Exporting what is on screen
+
+The two icon buttons in a preview's corner take the drawing out of the
+conversation.
+
+**SVG** clones the picture the surface is already showing and downloads it at its
+natural size: no Host round trip, no CLI. Its fonts are referenced rather than
+embedded, so it is the file to look at rather than the file to send.
+
+**PDF** is a real file, and it is the Host that writes it. The page posts the XML
+of the page on screen to `/drawio/pdf`; the bundle runs
+`drawio -x -f pdf -e --crop` against a temporary copy and answers with the bytes,
+so the click ends in Downloads instead of a dialog. `--crop` is what makes that
+usable — without it the page is A4 and a wide diagram is scaled onto it — and `-e`
+keeps the diagram inside the file, reopenable in draw.io. The CLI is Electron and
+one export takes seconds, so the button disables itself and spins while it waits,
+and the route runs one at a time.
+
+A browser cannot write a PDF; it can only print one. When draw.io Desktop is not
+installed the route answers `{ available: false }`, the button relabels itself
+**Print / Save as PDF**, and the click opens the browser's print dialog on a page
+sized to the drawing. That is also the path a Mermaid preview uses: a Mermaid
+diagram has no draw.io document to hand the CLI.
+
+The route keeps the Web server's default authorization — a live Peer — so a
+request from any other site is refused before the CLI is started.
 
 ### Only loaded turns have panels
 
