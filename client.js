@@ -827,18 +827,41 @@ window.__ModuleLoader__.load({
     }
 
     // A disk, not a page: the click writes a file, and a disk is what every
-    // environment has meant by that for forty years. The filled band is the
-    // label slot a floppy has — the place a format name would go, left solid
-    // because three letters at this size are a smudge, not a word. The format
-    // itself is in the tooltip and the accessible name, where it is readable.
+    // environment has meant by that for forty years. The band across it is the
+    // label slot a floppy has, and the format goes there: at 20px the three
+    // letters are the only part of "SVG" that still reads, so they are set to a
+    // fixed width — a different system font must not change where they land.
     const ExportSvgIcon = () =>
       h(
         SvgIcon,
-        { size: 16 },
+        { size: 20 },
         h('path', { d: 'M2.8 2.2 H9.3 L11.8 4.7 V11.2 H2.8 Z' }),
         h('path', { d: 'M5 2.2 V5.2 H9.1 V2.2' }),
-        h('rect', { x: 4.4, y: 7.3, width: 5.9, height: 2.7, rx: 0.5, fill: 'currentColor', stroke: 'none' }),
+        h('rect', { x: 3.1, y: 6.5, width: 7.8, height: 3.8, rx: 0.6, fill: 'currentColor', stroke: 'none' }),
+        h(
+          'text',
+          {
+            x: 7,
+            y: 9.32,
+            fontSize: 3.5,
+            fontWeight: 700,
+            textLength: 6.6,
+            lengthAdjust: 'spacingAndGlyphs',
+            textAnchor: 'middle',
+            fill: 'var(--dsw-alias-bg-layer-1)',
+            stroke: 'none',
+          },
+          'SVG',
+        ),
       )
+
+    // The steppers are drawn like everything else in this bar: a font glyph for
+    // "−" or "‹" changes size and weight with the interface font, and next to
+    // the drawn icons it looked borrowed.
+    const ChevronLeft = () => h(SvgIcon, {}, h('path', { d: 'M8.4 3.4 L4.8 7 L8.4 10.6' }))
+    const ChevronRight = () => h(SvgIcon, {}, h('path', { d: 'M5.6 3.4 L9.2 7 L5.6 10.6' }))
+    const MinusIcon = () => h(SvgIcon, {}, h('path', { d: 'M3.2 7 H10.8' }))
+    const PlusIcon = () => h(SvgIcon, {}, h('path', { d: 'M7 3.2 V10.8' }), h('path', { d: 'M3.2 7 H10.8' }))
 
     // The Fit / 1:1 toggle draws the action it performs, not the state it is in.
     // A frame with its corners pulled in is what every viewer uses for "fit";
@@ -1217,7 +1240,7 @@ window.__ModuleLoader__.load({
       const pager = pagerInfo === null || pagerInfo === undefined
         ? null
         : h('div', { ref: pagerRef, style: { ...zoomStyles.group, position: 'relative' } },
-            h(ToolButton, { label: labels.prevPage(), onClick: pagerInfo.prev }, '\u2039'),
+            h(ToolButton, { label: labels.prevPage(), onClick: pagerInfo.prev, style: { padding: 0 } }, h(ChevronLeft, {})),
             h(
               ToolButton,
               {
@@ -1230,7 +1253,7 @@ window.__ModuleLoader__.load({
               h('span', null, (pagerInfo.index + 1) + '/' + pagerInfo.total),
               caret,
             ),
-            h(ToolButton, { label: labels.nextPage(), onClick: pagerInfo.next }, '\u203A'),
+            h(ToolButton, { label: labels.nextPage(), onClick: pagerInfo.next, style: { padding: 0 } }, h(ChevronRight, {})),
             listOpen
               ? h(
                   'div',
@@ -1323,13 +1346,13 @@ window.__ModuleLoader__.load({
           pager,
           exportTools,
           h('div', { style: zoomStyles.group },
-            h(ToolButton, { label: labels.zoomOut(), onClick: () => zoomBy(1 / 1.25) }, '\u2212'),
+            h(ToolButton, { label: labels.zoomOut(), onClick: () => zoomBy(1 / 1.25), style: { padding: 0 } }, h(MinusIcon, {})),
             h(
               ToolButton,
               { label: toggleLabel, onClick: toggle, style: { padding: 0 } },
               mode === 'fit' ? h(ActualSizeIcon, {}) : h(FitIcon, {}),
             ),
-            h(ToolButton, { label: labels.zoomIn(), onClick: () => zoomBy(1.25) }, '+'),
+            h(ToolButton, { label: labels.zoomIn(), onClick: () => zoomBy(1.25), style: { padding: 0 } }, h(PlusIcon, {})),
           ),
         ),
       )

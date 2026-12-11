@@ -11,19 +11,23 @@
   a self-contained file matters. SVG is the only format there is: a browser
   cannot write a PDF, only print one, and a control that says "export" should
   neither open a dialog nor hide a round trip.
-  The button is an icon rather than the word "SVG" — a curve with its two
-  anchors, drawn in the same 14px / 1.4px outlined style as the rest of the
-  plugin rather than pulled from a font. The action lives in `title` and
-  `aria-label`, which now actually resolve through the locale ("导出 SVG" /
-  "Export SVG"); they had never been wired into the label dictionary, so the
-  button announced a bare "SVG" in every language. Every toolbar control, not
-  just this one, gained hover, pressed and keyboard-focus states: the focus ring
-  appears only for `:focus-visible`, so a pointer click does not paint one.
-  The Fit / 1:1 toggle is drawn too, and it draws the action rather than the
-  state: a frame with its corners pulled in offers Fit, and that same frame with
-  the drawing filling it offers 1:1. A ratio is a number, and three glyphs of one
-  smudge at 16px, so the pair is geometric — the words stay in the tooltip and
-  the accessible name.
+  The button is an icon rather than the word "SVG": a disk — the shape every
+  environment has meant by "write a file" — with the format in its label band,
+  where a floppy puts one. Those three letters are the one part of "SVG" that
+  still reads at 20px, and they are set to a fixed width so a different system
+  font cannot move them. The action also lives in `title` and `aria-label`,
+  which now actually resolve through the locale ("导出 SVG" / "Export SVG"); they
+  had never been wired into the label dictionary, so the button announced a bare
+  "SVG" in every language.
+  Every control in the bar is drawn now, rather than set in the interface font:
+  chevrons for the page steppers, a line and a cross for zoom, the disk, the
+  frame and the filled frame. Each carries hover, pressed and keyboard-focus
+  states, and the focus ring appears only for `:focus-visible`, so a pointer
+  click does not paint one.
+  The Fit / 1:1 toggle draws the action rather than the state: a frame with its
+  corners pulled in offers Fit, and that same frame with the drawing filling it
+  offers 1:1. A ratio is a number, and three glyphs of one smudge at 16px, so the
+  pair is geometric — the words stay in the tooltip and the accessible name.
 - `export_diagram`: export a saved `.drawio` file to svg / png / pdf / html /
   xml / jpg through the draw.io CLI. The parameters are deliberately eight —
   `format` (or `formats` for several at once), `out`, `scale`, `border`,
