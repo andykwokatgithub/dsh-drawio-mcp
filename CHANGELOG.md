@@ -39,6 +39,14 @@
 
 ### Fixed
 
+- A `#R` link's base64 is URI-encoded — the link builder writes `+`, `/` and `=`
+  as `%2B`, `%2F` and `%3D` — and `atob` rejects all three, so decoding a share
+  link failed and every preview that started from a link fell back to framing
+  `viewer.diagrams.net`: the conversation card, the turn panel and its window
+  dialog kept draw.io's own toolbar and canvas quirks, while the Sidebar, which
+  receives the file's bytes directly, painted its document in this page. The
+  fragment is now decoded before it is inflated, so all four entry points share
+  one renderer.
 - A Mermaid or CSV diagram reaches the plugin as a `#create=` link. A Mermaid one
   is now rendered in this page by Mermaid itself and shares the surface, zoom
   controls and page list with a document preview; a CSV one is framed, since its

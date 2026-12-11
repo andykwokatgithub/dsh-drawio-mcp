@@ -495,7 +495,15 @@ window.__ModuleLoader__.load({
     /** The XML inside a draw.io share link's `#fragment`. */
     async function xmlOfFragment(fragment) {
       if (typeof fragment !== 'string' || !fragment.startsWith('R')) return null
-      return inflateDrawio(fragment.slice(1))
+      // The link builder URI-encodes the base64 (`+` -> `%2B`, `/` -> `%2F`,
+      // `=` -> `%3D`), and `atob` rejects all three, so the payload has to be
+      // decoded before it is inflated. A fragment that is already plain base64
+      // carries no `%` and passes through unchanged.
+      try {
+        return await inflateDrawio(decodeURIComponent(fragment.slice(1)))
+      } catch {
+        return null
+      }
     }
 
     /** The document behind an editor link, or null when it holds no fragment. */
