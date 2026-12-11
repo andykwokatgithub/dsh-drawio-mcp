@@ -840,6 +840,30 @@ window.__ModuleLoader__.load({
         h('rect', { x: 4.4, y: 7.3, width: 5.9, height: 2.7, rx: 0.5, fill: 'currentColor', stroke: 'none' }),
       )
 
+    // The Fit / 1:1 toggle draws the action it performs, not the state it is in.
+    // A frame with its corners pulled in is what every viewer uses for "fit";
+    // "1:1" has no such mark, so it is drawn — three glyphs are the one thing a
+    // reader of this button already knows it means, and the tooltip spells it.
+    const FitIcon = () =>
+      h(
+        SvgIcon,
+        { size: 16 },
+        h('path', { d: 'M2.2 5 V2.2 H5' }),
+        h('path', { d: 'M9 2.2 H11.8 V5' }),
+        h('path', { d: 'M2.2 9 V11.8 H5' }),
+        h('path', { d: 'M9 11.8 H11.8 V9' }),
+      )
+
+    const ActualSizeIcon = () =>
+      h(
+        SvgIcon,
+        { size: 16 },
+        h('path', { d: 'M2.6 5.2 L4.3 3.9 V10.1', strokeWidth: 1.9 }),
+        h('circle', { cx: 6.9, cy: 5.4, r: 0.9, fill: 'currentColor', stroke: 'none' }),
+        h('circle', { cx: 6.9, cy: 8.6, r: 0.9, fill: 'currentColor', stroke: 'none' }),
+        h('path', { d: 'M11.4 10.1 V5.2 L9.7 3.9', strokeWidth: 1.9 }),
+      )
+
     const zoomStyles = {
       frame: {
         position: 'absolute',
@@ -1298,7 +1322,11 @@ window.__ModuleLoader__.load({
           exportTools,
           h('div', { style: zoomStyles.group },
             h(ToolButton, { label: labels.zoomOut(), onClick: () => zoomBy(1 / 1.25) }, '\u2212'),
-            h(ToolButton, { label: toggleLabel, onClick: toggle }, toggleLabel),
+            h(
+              ToolButton,
+              { label: toggleLabel, onClick: toggle, style: { padding: 0 } },
+              mode === 'fit' ? h(ActualSizeIcon, {}) : h(FitIcon, {}),
+            ),
             h(ToolButton, { label: labels.zoomIn(), onClick: () => zoomBy(1.25) }, '+'),
           ),
         ),
