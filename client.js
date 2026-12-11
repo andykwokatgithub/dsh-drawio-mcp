@@ -835,18 +835,19 @@ window.__ModuleLoader__.load({
       h(
         SvgIcon,
         { size: 16 },
-        h('path', { d: 'M7 2.6 V8.6' }),
-        h('path', { d: 'M4.5 6.1 L7 8.6 L9.5 6.1' }),
-        h('path', { d: 'M3.3 10.3 V11.7 H10.7 V10.3' }),
+        h('path', { d: 'M7 2.45 V8.45' }),
+        h('path', { d: 'M4.1 5.95 L7 8.45 L9.9 5.95' }),
+        h('path', { d: 'M3 10.15 V11.55 H11 V10.15' }),
       )
 
     // The steppers are drawn like everything else in this bar: a font glyph for
     // "−" or "‹" changes size and weight with the interface font, and next to
     // the drawn icons it looked borrowed.
-    const ChevronLeft = () => h(SvgIcon, {}, h('path', { d: 'M8.4 3.4 L4.8 7 L8.4 10.6' }))
-    const ChevronRight = () => h(SvgIcon, {}, h('path', { d: 'M5.6 3.4 L9.2 7 L5.6 10.6' }))
-    const MinusIcon = () => h(SvgIcon, {}, h('path', { d: 'M3.2 7 H10.8' }))
-    const PlusIcon = () => h(SvgIcon, {}, h('path', { d: 'M7 3.2 V10.8' }), h('path', { d: 'M3.2 7 H10.8' }))
+    const ChevronLeft = () => h(SvgIcon, { size: 16 }, h('path', { d: 'M8.7 2.7 L4.4 7 L8.7 11.3' }))
+    const ChevronRight = () => h(SvgIcon, { size: 16 }, h('path', { d: 'M5.3 2.7 L9.6 7 L5.3 11.3' }))
+    const MinusIcon = () => h(SvgIcon, { size: 16 }, h('path', { d: 'M2.6 7 H11.4' }))
+    const PlusIcon = () =>
+      h(SvgIcon, { size: 16 }, h('path', { d: 'M7 2.6 V11.4' }), h('path', { d: 'M2.6 7 H11.4' }))
 
     // The Fit / 1:1 toggle draws the action it performs, not the state it is in.
     // A frame with its corners pulled in is what every viewer uses for "fit";
@@ -856,10 +857,10 @@ window.__ModuleLoader__.load({
       h(
         SvgIcon,
         { size: 16 },
-        h('path', { d: 'M2.2 5 V2.2 H5' }),
-        h('path', { d: 'M9 2.2 H11.8 V5' }),
-        h('path', { d: 'M2.2 9 V11.8 H5' }),
-        h('path', { d: 'M9 11.8 H11.8 V9' }),
+        h('path', { d: 'M2.5 5.1 V2.5 H5.1' }),
+        h('path', { d: 'M8.9 2.5 H11.5 V5.1' }),
+        h('path', { d: 'M2.5 8.9 V11.5 H5.1' }),
+        h('path', { d: 'M8.9 11.5 H11.5 V8.9' }),
       )
 
     const ActualSizeIcon = () =>
@@ -874,7 +875,9 @@ window.__ModuleLoader__.load({
           'text',
           {
             x: 7,
-            y: 10.4,
+            // The baseline sits where the glyph's ink centres on 7; the first
+            // version was a third of a unit low.
+            y: 10.06,
             fontSize: 8,
             fontWeight: 700,
             textLength: 8.6,
@@ -1213,11 +1216,14 @@ window.__ModuleLoader__.load({
       // player's own icons: at 8px a font glyph thins out or drifts off-centre.
       const caret = h(
         'svg',
-        { width: 8, height: 8, viewBox: '0 0 8 8', 'aria-hidden': true, focusable: 'false', style: { display: 'block', opacity: 0.65 } },
+        { width: 8, height: 8, viewBox: '0 0 8 8', 'aria-hidden': true, focusable: 'false', style: { display: 'block' } },
         h('path', {
           d: 'M1.5 3 L4 5.5 L6.5 3',
           fill: 'none',
           stroke: 'currentColor',
+          // The icons share one 1.6px stroke because they share one 16px box.
+          // This caret is not one of them: it sits inside a 12px text control
+          // and is sized to that text's stroke, not to the bar's.
           strokeWidth: 1.2,
           strokeLinecap: 'round',
           strokeLinejoin: 'round',

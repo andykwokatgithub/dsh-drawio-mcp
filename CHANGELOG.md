@@ -19,10 +19,14 @@
   ("导出 SVG" / "Export SVG"); they had never been wired into the label
   dictionary, so the button announced a bare "SVG" in every language.
   Every control in the bar is drawn now, rather than set in the interface font:
-  chevrons for the page steppers, a line and a cross for zoom, the disk, the
-  frame and the filled frame. Each carries hover, pressed and keyboard-focus
-  states, and the focus ring appears only for `:focus-visible`, so a pointer
-  click does not paint one.
+  chevrons for the page steppers, a line and a cross for zoom, the download
+  arrow, the frame and the digits. They share one metric — a 16px canvas in one
+  14-unit box, so every mark lands on the same 1.6px stroke, every glyph's ink
+  spans 8.6–9.6 units, and each is centred on the button. The page caret inside
+  the `1/3` control is the one exception: it is a mark in a 12px text control and
+  is sized to that text, not to the icons.
+  Every control carries hover, pressed and keyboard-focus states, and the focus
+  ring appears only for `:focus-visible`, so a pointer click does not paint one.
   The Fit / 1:1 toggle shows the action rather than the state: a corner frame
   offers Fit, and `1:1` offers actual size. The ratio is set in the interface
   font inside the icon rather than drawn by hand — at 16px a real font's
