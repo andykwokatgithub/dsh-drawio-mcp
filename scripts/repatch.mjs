@@ -7,6 +7,10 @@
  * three-kilobyte URL into every reply. Run this after any reinstall; it is
  * idempotent and exits non-zero if the upstream text no longer matches.
  *
+ * The last edit routes Mermaid and CSV through the draw.io desktop CLI so the
+ * tools emit a #R XML link instead of the #create= recipe. Its module lives at
+ * runtime/normalize-via-cli.mjs, outside node_modules, so a reinstall keeps it.
+ *
  * Run: node scripts/repatch.mjs
  */
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -17,7 +21,16 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const target = join(root, 'runtime', 'node_modules', '@drawio', 'mcp', 'src', 'index.js')
 const MARK = 'DSHPATCH(drawio-mcp-dsh)'
 
-const [answerNote, offNote] = [
+/**
+ * [upstream text, patched text, sentinel]
+ *
+ * The sentinel is the comment the patched text always starts with. Each edit
+ * is recognised by its sentinel rather than by the full replacement, so a file
+ * that already carries the newer edits — or whose patched text was edited by
+ * hand — is not taken as complete, and an edit whose `from` still appears
+ * somewhere else is never applied twice.
+ */
+const EDITS = [
   [
     `const ANSWER_NOTE = (OPEN_BROWSER ? "The user sees the diagram in draw.io" :
   "The user opens the diagram in draw.io through this URL") +
@@ -35,28 +48,68 @@ const ANSWER_NOTE = (OPEN_BROWSER ? "The user sees the diagram in draw.io" :
   "Once you're done drawing, reply in at most two sentences" +
   (OPEN_BROWSER ? " besides the URL" : "") +
   " unless the user asked for an explanation: for example what you assumed or changed.";`,
+    `${MARK}: vendored edit.`,
   ],
   [
     '"No browser was opened (DRAWIO_BROWSER=off): give the user this URL, which opens the diagram in draw.io.") +',
     `// ${MARK}: the card already links to the editor.
               "No browser was opened (DRAWIO_BROWSER=off): the diagram is displayed in the conversation card, so do not repeat this URL.") +`,
+    `${MARK}: the card already links to the editor.`,
+  ],
+  [
+    '    const url = generateDrawioUrl(content, type, { lightbox, dark });',
+    `    // ${MARK}: Mermaid and CSV are converted to draw.io XML by the desktop
+    // CLI when it is installed, so the link carries the diagram itself (#R)
+    // instead of the recipe draw.io would have to convert in the browser
+    // (#create=...). A preview can then draw exactly what the editor shows
+    // without a Mermaid runtime of its own. No CLI, a failed conversion or a
+    // timeout all leave the stock #create= link in place.
+    if (type !== "xml")
+    {
+      try
+      {
+        const normalize = await import(
+          new URL("../../../../normalize-via-cli.mjs", import.meta.url).href);
+        const normalized = await normalize.normalizeToXml(content, type);
+
+        if (normalized != null)
+        {
+          content = normalized.xml;
+          type = "xml";
+        }
+      }
+      catch (error)
+      {
+        console.error("[normalize-via-cli] skipped: " +
+          (error instanceof Error ? error.message : String(error)));
+      }
+    }
+
+    const url = generateDrawioUrl(content, type, { lightbox, dark });`,
+    `${MARK}: Mermaid and CSV are converted`,
   ],
 ]
 
 let source = readFileSync(target, 'utf8')
-if (source.includes(MARK)) {
-  // stderr: `npm pack --json` reserves stdout for its own report.
-  console.error('already patched:', target)
-  process.exit(0)
-}
+let applied = 0
 
-for (const [from, to] of [answerNote, offNote]) {
+// Each edit is applied on its own, so a file patched by an earlier version of
+// this script picks up the newer ones instead of being taken as complete.
+for (const [from, to, sentinel] of EDITS) {
+  if (source.includes(sentinel)) continue
   if (!source.includes(from)) {
     console.error('upstream text not found — @drawio/mcp changed, re-derive the patch:\n' + from.split('\n')[0])
     process.exit(1)
   }
   source = source.replace(from, to)
+  applied++
+}
+
+if (applied === 0) {
+  // stderr: `npm pack --json` reserves stdout for its own report.
+  console.error('already patched:', target)
+  process.exit(0)
 }
 
 writeFileSync(target, source)
-  console.error('patched:', target)
+console.error('patched:', target, '(' + applied + ' edit' + (applied === 1 ? '' : 's') + ')')

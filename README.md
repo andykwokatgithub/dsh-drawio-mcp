@@ -92,6 +92,11 @@ render that file on open.
 - **Network on first use** — the framed viewer, the ELK bundle, the shape index
   (≈4.8 MB once) and the icon service are fetched, not shipped. Offline, a diagram
   still renders from its own fragment, but fit, `search_shapes` and icons degrade.
+- **draw.io Desktop (optional, recommended)** — when its CLI is installed, the
+  Mermaid and CSV tools convert the source on the server and send the preview a
+  `#R` XML link, so a Mermaid diagram is drawn by draw.io's own converter and
+  renderer. Without it those two tools keep the stock `#create=` link and the
+  preview falls back to rendering Mermaid in this page.
 
 ## Configuration
 
@@ -106,6 +111,9 @@ Editing `cordis.patch.yml` and recomposing is the whole configuration.
 | `env.DRAWIO_ICON_SERVICE_URL` | `https://icons.diagrams.net/api/icons` | Brand/concept icons for `search_shapes`; `off` disables |
 | `env.DRAWIO_ELK_URL` | draw.io CDN | Override the ELK bundle (http URL or local file path) |
 | `env.DRAWIO_SHAPE_INDEX_URL` | jsdelivr | Override the shape index (≈4.8 MB on first `search_shapes`) |
+| `env.DRAWIO_CLI` | auto-detected | Path to the draw.io executable that converts Mermaid and CSV to XML. The default install locations and `PATH` are searched (Windows `draw.io.exe`, macOS `/Applications/draw.io.app/…`, Linux `drawio`); set it for a portable or non-standard install. |
+| `env.DRAWIO_NORMALIZE` | on | `off` keeps the stock `#create=` link for Mermaid and CSV |
+| `env.DRAWIO_CLI_TIMEOUT_MS` | `90000` | Give up on a conversion after this and use the stock `#create=` link |
 
 `toolLoading` is deliberately left at `eager`. The eight descriptions are long
 (`open_drawio_xml` carries the whole XML ruleset), so `on-demand` would save
@@ -283,13 +291,26 @@ rest are development tools in this repository.
 
 ### Vendored patch
 
-`runtime/node_modules/@drawio/mcp/src/index.js` carries two
-`DSHPATCH(drawio-mcp-dsh)` edits to the text every `open_drawio_*` result ends
-with. Upstream tells the model to hand the user the URL, which repeats a link the
-conversation card already offers; the patch says not to. Any install reverts both —
-`npm run prepare-runtime` re-applies them, and `scripts/repatch.mjs` exits non-zero
-rather than leaving an unpatched server running. Restart DSH afterwards so the
-child reloads.
+`runtime/node_modules/@drawio/mcp/src/index.js` carries three
+`DSHPATCH(drawio-mcp-dsh)` edits:
+
+1. The text every `open_drawio_*` result ends with. Upstream tells the model to
+   hand the user the URL, which repeats a link the conversation card already
+   offers; the patch says not to.
+2. The same note for `DRAWIO_BROWSER=off`.
+3. Before the link is built, a Mermaid or CSV source is converted to XML by the
+   draw.io desktop CLI (`runtime/normalize-via-cli.mjs`, kept outside
+   `node_modules` so an install preserves it) and the tool emits a `#R` link
+   instead of `#create={...}`. A `#create=` link is a recipe draw.io converts in
+   the browser, not a diagram: a preview would need a Mermaid renderer of its own,
+   in a version that drifts from the editor's. With the conversion, the editor
+   opens a real document and the preview draws the same thing.
+
+Any install reverts all three — `npm run prepare-runtime` re-applies them, and
+`scripts/repatch.mjs` exits non-zero rather than leaving an unpatched server
+running. Each edit is recognised by its own sentinel, so a newer patch is applied
+to a file that already carries an older one. Restart DSH afterwards so the child
+reloads.
 
 ## Limitations
 
@@ -306,6 +327,11 @@ child reloads.
   reachable; when it is not, the preview falls back to framing the viewer, which
   needs the same site. A profile without the sidebar document-preview package
   simply gets no claim, and the file is shown as text.
+- The preview only wants XML. Mermaid and CSV become XML either through the
+  draw.io desktop CLI (preferred) or, when it is absent, by rendering Mermaid in
+  this page from the `#create=` payload — a second renderer whose layout and theme
+  are not quite the editor's. Install draw.io Desktop, or set `DRAWIO_CLI`, if a
+  Mermaid preview must match the editor exactly.
 
 ## Contributing
 

@@ -85,6 +85,9 @@ agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行�
 - **首次使用时需要网络** —— 内嵌的 viewer、ELK 包、图形索引（一次性约 4.8 MB）
   和图标服务都是按需下载，不打进包。离线时图仍可用自身片段渲染，但自适应、`search_shapes`
   和图标会降级。
+- **draw.io Desktop（可选，建议装）** —— 装了它的命令行后，Mermaid 和 CSV 会在
+  服务端先转成 XML，工具返回 `#R` 链接，预览画的就是 draw.io 自己的转换与渲染结果。
+  没装时这两个工具仍返回原来的 `#create=` 链接，预览回退为在本页渲染 Mermaid。
 
 ## 配置
 
@@ -99,6 +102,9 @@ agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行�
 | `env.DRAWIO_ICON_SERVICE_URL` | `https://icons.diagrams.net/api/icons` | `search_shapes` 用的品牌/概念图标；`off` 关闭 |
 | `env.DRAWIO_ELK_URL` | draw.io CDN | 覆盖 ELK 包（http 地址或本地文件路径） |
 | `env.DRAWIO_SHAPE_INDEX_URL` | jsdelivr | 覆盖图形索引（首次 `search_shapes` 约 4.8 MB） |
+| `env.DRAWIO_CLI` | 自动探测 | 把 Mermaid / CSV 转成 XML 的 draw.io 可执行文件路径。默认在常见安装位置和 `PATH` 里找（Windows `draw.io.exe`、macOS `/Applications/draw.io.app/…`、Linux `drawio`）；便携版或非标准安装时显式指定。 |
+| `env.DRAWIO_NORMALIZE` | on | `off` 时 Mermaid 和 CSV 保持原来的 `#create=` 链接 |
+| `env.DRAWIO_CLI_TIMEOUT_MS` | `90000` | 转换超时；超时后改用原来的 `#create=` 链接 |
 
 `toolLoading` 有意保持 `eager`。八个工具的说明都很长（`open_drawio_xml` 带着整套
 XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频繁，每次多一趟
@@ -250,11 +256,21 @@ viewer 自带的浮动工具栏（缩放、自适应、打印）在面板里可�
 
 ### 仓库内的补丁
 
-`runtime/node_modules/@drawio/mcp/src/index.js` 里带了两处
-`DSHPATCH(drawio-mcp-dsh)` 改动，作用于每个 `open_drawio_*` 结果结尾的文字。上游
-让模型把 URL 交给用户，而对话卡片本来就提供了这个链接；补丁改为不让它重复。任何
-安装都会覆盖这两处——`npm run prepare-runtime` 会重新施加，`scripts/repatch.mjs`
-在施加失败时以非零退出，避免留下未打补丁的服务器。改完重启 DSH 让子进程重载。
+`runtime/node_modules/@drawio/mcp/src/index.js` 里带了三处
+`DSHPATCH(drawio-mcp-dsh)` 改动：
+
+1. 每个 `open_drawio_*` 结果结尾的文字。上游让模型把 URL 交给用户，而对话卡片
+   本来就提供了这个链接；补丁改为不让它重复。
+2. `DRAWIO_BROWSER=off` 时同一段说明。
+3. 生成链接之前，Mermaid 或 CSV 源码会交给 draw.io 桌面版命令行转成 XML
+   （`runtime/normalize-via-cli.mjs`，放在 `node_modules` 之外，安装不会覆盖），
+   于是工具返回 `#R` 而不是 `#create={...}`。`#create=` 是"让 draw.io 在浏览器里
+   现转的配方"而不是图：预览要显示它，就得自带一个 Mermaid 渲染器，版本还会和编辑器
+   漂移。转换之后编辑器打开的是真正的文档，预览画的也是同一个东西。
+
+任何安装都会覆盖这三处——`npm run prepare-runtime` 会重新施加，`scripts/repatch.mjs`
+在施加失败时以非零退出，避免留下未打补丁的服务器。每处补丁靠自己的哨兵字符串识别，
+所以文件里已有旧补丁时，新补丁仍会补上。改完重启 DSH 让子进程重载。
 
 ## 已知限制
 
@@ -268,6 +284,10 @@ viewer 自带的浮动工具栏（缩放、自适应、打印）在面板里可�
   （`viewer.diagrams.net/js/viewer-static.min.js`），所以需要能访问那个站点；访问
   不到时回退为内嵌 viewer，同样依赖它。没有侧栏文档预览包的 profile 只是不认领
   后缀，文件按文本显示。
+- 预览只认 XML。Mermaid 和 CSV 要么由 draw.io 桌面版命令行转成 XML（优先），要么
+  在没有命令行时退回"在本页用 Mermaid 渲染 `#create=` 内容"——那是第二套渲染器，
+  排版和主题与编辑器并不完全一致。要求 Mermaid 预览和编辑器严格一致时，请安装
+   draw.io Desktop 或设置 `DRAWIO_CLI`。
 
 ## 参与贡献
 

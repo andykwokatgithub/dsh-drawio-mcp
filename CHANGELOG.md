@@ -4,6 +4,17 @@
 
 ### Changed
 
+- The Mermaid and CSV tools convert their source to draw.io XML with the draw.io
+  desktop CLI, when it is installed, and return a `#R` link: the link is now the
+  diagram instead of the `#create=` recipe draw.io would have to convert in the
+  browser. A preview therefore draws a Mermaid diagram with draw.io's own
+  converter and renderer — the same one the editor opens — instead of loading a
+  second Mermaid runtime from a CDN whose version and theme drift from the
+  editor's. The conversion runs before the link is built (`runtime/normalize-via-cli.mjs`,
+  applied by `scripts/repatch.mjs`), caches its result by source hash, and is
+  bounded by `DRAWIO_CLI_TIMEOUT_MS`. Without the CLI, or when it fails or times
+  out, the stock `#create=` link is kept. `DRAWIO_CLI` points the server at a
+  non-standard executable; `DRAWIO_NORMALIZE=off` restores the previous behaviour.
 - Every diagram preview — the conversation card, the turn panel, the Sidebar
   document tab and its window dialog — now renders the document in this page with
   draw.io's viewer script and keeps only the resulting SVG, instead of framing

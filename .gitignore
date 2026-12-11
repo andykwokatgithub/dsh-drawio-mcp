@@ -9,3 +9,5 @@ Thumbs.db
 *.tgz
 /diagrams/
 /pack.json
+# Throwaway probes and harness pages: never part of the package.
+/.build/
