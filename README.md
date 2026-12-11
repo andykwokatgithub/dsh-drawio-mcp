@@ -263,8 +263,12 @@ uses the same margin, so both paths hand out the same sheet.
 A browser cannot write a PDF; it can only print one. When draw.io Desktop is not
 installed the route answers `{ available: false }`, the button relabels itself
 **Print / Save as PDF**, and the click opens the browser's print dialog on a page
-sized to the drawing. That is also the path a Mermaid preview uses: a Mermaid
-diagram has no draw.io document to hand the CLI.
+sized to the drawing.
+
+A Mermaid preview exports too, and not by printing: it has no document, so the
+Client posts its source and the Host writes it to a `.mmd`, which the same CLI
+imports into the same PDF. Only a Host without the CLI — or a CSV link, which
+neither imports — falls back to the dialog.
 
 The route keeps the Web server's default authorization — a live Peer — so a
 request from any other site is refused before the CLI is started.

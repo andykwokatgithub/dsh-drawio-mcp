@@ -1084,7 +1084,7 @@ window.__ModuleLoader__.load({
      * size — 1:1 is the stage scale inverted, since the surface scales an SVG
      * the viewer already drew for its stage.
      */
-    function ZoomSurface({ rendered, style, labels, pagerInfo, pdfXml }) {
+    function ZoomSurface({ rendered, style, labels, pagerInfo, pdfSource }) {
       const frameRef = React.useRef(null)
       const surfaceRef = React.useRef(null)
       const viewRef = React.useRef({
@@ -1100,11 +1100,12 @@ window.__ModuleLoader__.load({
       const [mode, setMode] = React.useState('fit')
 
       // Whether a PDF file is available from the Host. It is one answer for the
-      // page and one for the diagram: a Mermaid preview has no draw.io document
-      // to hand the CLI, so it prints whatever the Host can do.
+      // page and one for the diagram: a Mermaid preview hands over source text
+      // rather than a document, and the Host imports that the same way.
       const [pdfHost, setPdfHost] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
-      const exportable = typeof pdfXml === 'string' && pdfXml !== ''
+      const exportable = pdfSource !== null && pdfSource !== undefined &&
+        typeof pdfSource.text === 'string' && pdfSource.text !== ''
       React.useEffect(() => {
         if (!exportable) return undefined
         let active = true
@@ -1423,7 +1424,7 @@ window.__ModuleLoader__.load({
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ xml: pdfXml, name: fileBase() }),
+          body: JSON.stringify({ kind: pdfSource.kind, text: pdfSource.text, name: fileBase() }),
         })
           .then(response => (response.ok ? response.blob() : null))
           .then(blob => {
@@ -1506,6 +1507,21 @@ window.__ModuleLoader__.load({
         ? payload.spec
         : null
       const mermaidRendered = useMermaidSvg(mermaid)
+      // A Mermaid diagram is exported from its source, not from a document:
+      // the CLI imports `.mmd` and renders it the same way this surface did.
+      const [mermaidSource, setMermaidSource] = React.useState(null)
+      React.useEffect(() => {
+        if (mermaid === null) {
+          setMermaidSource(null)
+          return undefined
+        }
+        let active = true
+        void mermaidSourceOf(mermaid).then(
+          text => { if (active) setMermaidSource(text) },
+          () => { if (active) setMermaidSource(null) },
+        )
+        return () => { active = false }
+      }, [mermaid])
       const selfRendered = typeof xml === 'string' || (payload !== null && payload.kind === 'document')
       const pages = useDiagramPages(xml, selfRendered ? editorUrl : '')
       const [index, setIndex] = React.useState(0)
@@ -1518,6 +1534,11 @@ window.__ModuleLoader__.load({
         () => (pages.kind === 'ready' && pages.pages.length > 0 ? documentOfPages(pages.pages) : null),
         [pages],
       )
+      // What the PDF button hands the Host: the whole document when there is
+      // one, the Mermaid source otherwise. CSV still has neither, and prints.
+      const pdfSource = mermaid === null
+        ? (pdfDocument === null ? null : { kind: 'document', text: pdfDocument })
+        : (typeof mermaidSource === 'string' && mermaidSource !== '' ? { kind: 'mermaid', text: mermaidSource } : null)
       // A new document starts at its first page rather than at the old index.
       React.useEffect(() => { setIndex(0) }, [pages])
       const active = mermaid === null ? rendered : mermaidRendered
@@ -1526,9 +1547,7 @@ window.__ModuleLoader__.load({
           rendered: active,
           style,
           labels,
-          // One document, every page, which is what the Host's CLI exports; a
-          // Mermaid preview has none and keeps the print path.
-          pdfXml: pdfDocument,
+          pdfSource,
           // A Mermaid diagram is one drawing: it has no pages to page through.
           pagerInfo: mermaid === null && total > 1
             ? {

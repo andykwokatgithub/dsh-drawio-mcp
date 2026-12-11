@@ -22,8 +22,12 @@
   Without draw.io Desktop the route answers `{ available: false }`, the button
   relabels itself **Print / Save as PDF**, and the print path takes over, with
   the same margin. That path prints the page on screen: rendering every other
-  page would mean a second viewer pass per page. A Mermaid preview takes it too,
-  since there is no draw.io document to hand the CLI.
+  page would mean a second viewer pass per page.
+  A Mermaid preview exports from its source, not from a document: the Client
+  posts `{ kind: "mermaid", text }` and the Host writes the source to a `.mmd`,
+  which the same CLI imports. Before this, a Mermaid diagram had no document to
+  hand over, so its PDF button could only print — the one case where the icon
+  fell back while every draw.io preview beside it downloaded a file.
   The route keeps the Web server's default authorization (a live Peer), so a
   request from any other site is refused before the CLI is started.
 

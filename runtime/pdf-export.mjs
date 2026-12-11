@@ -1,4 +1,4 @@
-// One diagram page → one PDF, through the draw.io desktop CLI.
+// One diagram → one PDF, through the draw.io desktop CLI.
 //
 // A browser cannot write a PDF file. It can print one, and that is what the
 // preview used to do: a dialog the user had to answer. draw.io Desktop can
@@ -59,27 +59,31 @@ export function pdfQueued()
 /**
  * The PDF bytes for one page, or a rejection explaining why there are none.
  *
- * @param {string} xml - one page, as `<mxfile>` or a bare `<mxGraphModel>`
+ * @param {{ kind?: "document"|"mermaid", text: string }} source - a draw.io
+ *   document, or the Mermaid source the CLI imports the same way
  * @returns {Promise<Buffer>}
  */
-export function pdfOfXml(xml)
+export function pdfOfSource(source)
 {
-  if (typeof xml !== "string" || xml.trim() === "")
+  const kind = source !== null && typeof source === "object" && source.kind === "mermaid" ? "mermaid" : "document";
+  const text = source !== null && typeof source === "object" ? source.text : undefined;
+
+  if (typeof text !== "string" || text.trim() === "")
   {
     return Promise.reject(new Error("the diagram is empty"));
   }
 
-  if (Buffer.byteLength(xml, "utf8") > MAX_XML_BYTES)
+  if (Buffer.byteLength(text, "utf8") > MAX_XML_BYTES)
   {
     return Promise.reject(new Error("the diagram is too large to export"));
   }
 
-  if (!/^\s*<(?:mxfile|mxGraphModel)\b/.test(xml))
+  if (kind === "document" && !/^\s*<(?:mxfile|mxGraphModel)\b/.test(text))
   {
     return Promise.reject(new Error("the request does not carry a draw.io document"));
   }
 
-  return enqueue(() => convert(xml));
+  return enqueue(() => convert({ kind, text }));
 }
 
 function enqueue(job)
@@ -100,17 +104,19 @@ function enqueue(job)
   return run;
 }
 
-async function convert(xml)
+async function convert({ kind, text })
 {
   const stamp = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const dir = join(tmpdir(), "dsh-drawio-mcp-pdf");
-  const input = join(dir, `page-${stamp}.drawio`);
+  // The CLI imports Mermaid from the file's extension alone, so the suffix is
+  // what selects the path through it.
+  const input = join(dir, `page-${stamp}${kind === "mermaid" ? ".mmd" : ".drawio"}`);
   const output = join(dir, `page-${stamp}.pdf`);
 
   try
   {
     mkdirSync(dir, { recursive: true });
-    writeFileSync(input, xml, "utf8");
+    writeFileSync(input, text, "utf8");
   }
   catch (error)
   {

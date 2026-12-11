@@ -1,17 +1,20 @@
 // The HTTP end of the PDF button.
 //
 // The Client cannot run the draw.io CLI — it is a browser page — so the
-// preview posts the page it is showing here and gets the PDF back. One exact
+// preview posts what it is showing here and gets the PDF back. One exact
 // route, two methods:
 //
 //   GET  /drawio/pdf   { available: boolean }  — is the CLI installed?
-//   POST /drawio/pdf   { xml, name }  →  application/pdf
+//   POST /drawio/pdf   { kind, text, name }  →  application/pdf
+//
+// `kind` is `document` (a draw.io file, all pages) or `mermaid` (the source,
+// which the CLI imports the same way). The older `xml` field still answers.
 //
 // The route keeps the Web server's default authorization (a live Peer), so
 // only a page that is already talking to this Harness can ask for an export,
 // and a request from any other site is refused before it reaches the CLI.
 
-import { pdfAvailable, pdfOfXml, pdfQueued } from "./pdf-export.mjs";
+import { pdfAvailable, pdfOfSource, pdfQueued } from "./pdf-export.mjs";
 
 export const PDF_ROUTE = "/drawio/pdf";
 
@@ -72,16 +75,23 @@ export async function handlePdfRoute(req, res)
     return;
   }
 
-  if (body === null || typeof body !== "object" || typeof body.xml !== "string")
+  if (body === null || typeof body !== "object")
   {
     sendJson(res, 400, { error: "invalid-body" });
 
     return;
   }
 
+  // `xml` is the older shape; the Client now names the kind, because a Mermaid
+  // preview has source text rather than a document and the CLI imports each
+  // from a different file suffix.
+  const kind = body.kind === "mermaid" ? "mermaid" : "document";
+  const text = kind === "mermaid" ? body.text : (body.text ?? body.xml);
+
   // Checked before the CLI is asked: a payload that is not a document is the
   // caller's mistake, not an export that failed.
-  if (Buffer.byteLength(body.xml, "utf8") > MAX_BODY_BYTES || !/^\s*<(?:mxfile|mxGraphModel)\b/.test(body.xml))
+  if (typeof text !== "string" || Buffer.byteLength(text, "utf8") > MAX_BODY_BYTES ||
+    (kind === "document" && !/^\s*<(?:mxfile|mxGraphModel)\b/.test(text)))
   {
     sendJson(res, 400, { error: "invalid-xml" });
 
@@ -104,7 +114,7 @@ export async function handlePdfRoute(req, res)
 
   try
   {
-    const pdf = await pdfOfXml(body.xml);
+    const pdf = await pdfOfSource({ kind, text });
     const name = fileNameOf(body.name);
 
     res.writeHead(200, {
