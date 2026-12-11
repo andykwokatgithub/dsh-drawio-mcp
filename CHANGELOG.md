@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `export_diagram` can also write `json`, crop a PDF to the diagram, fit an
+  image or PDF into `width`/`height`, set JPEG `quality`, shrink an SVG with
+  `optimize` (opt-in: it drops the embedded fonts), and theme the HTML viewer
+  with `htmlTheme`. Its `xml` output is uncompressed, and a missing output
+  directory is created instead of failing the CLI.
+
+### Changed
+
+- A failed CLI run now reports the CLI's own last line (`input file/directory
+  not found`, a rejected flag) instead of a bare exit code, and an option the
+  installed CLI's `--help` does not list is refused by name rather than
+  silently ignored.
+- The CLI is re-probed when it is missing, and the version and help probes are
+  cached per executable, so a Desktop installed while the server runs is used
+  without a restart.
+- `save_diagram` with `png` and `verify` starts the renderer once: the PNG
+  export is the proof, and the separate SVG check runs only when it failed.
+
 ## 0.4.0 — 2026-12-11
 
 ### Added

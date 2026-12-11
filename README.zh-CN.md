@@ -32,7 +32,7 @@
 | `search_shapes` | 约一万个库图形，直接返回可用的 style 字符串 |
 | `list_pages` / `get_page` / `set_page` | 按页读写本地 `.drawio` 文件 |
 | `save_diagram` | 把图表写入 `.drawio` 文件；`create`（默认）拒绝覆盖已有文件，`replace` 先备份并返回 cell 级 diff；`png` / `verify` 顺带导出与渲染验证 |
-| `export_diagram` | 用 draw.io 命令行导出 svg / png / pdf / html / xml / jpg；SVG 自带字体与图表 XML；已有输出默认保留，需显式 `overwrite` |
+| `export_diagram` | 用 draw.io 命令行导出 svg / png / pdf / html / xml / jpg / json；SVG 自带字体与图表 XML；支持 PDF 裁剪、宽高适配、JPEG 质量、SVG 压缩与 HTML 主题；已有输出默认保留，需显式 `overwrite` |
 
 **图表出现的三个位置。**
 
@@ -96,8 +96,10 @@ agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行�
   和图标服务都是按需下载，不打进包。离线时图仍可用自身片段渲染，但自适应、`search_shapes`
   和图标会降级。
 - **draw.io Desktop（可选，建议装）** —— 装了它的命令行后，Mermaid 和 CSV 会在
-  服务端先转成 XML，工具返回 `#R` 链接，预览画的就是 draw.io 自己的转换与渲染结果。
-  没装时这两个工具仍返回原来的 `#create=` 链接，预览回退为在本页渲染 Mermaid。
+  服务端先转成 XML，工具返回 `#R` 链接，预览画的就是 draw.io 自己的转换与渲染结果；
+  `save_diagram` 可以导出与验证，`export_diagram` 覆盖全部格式。没装时这两个工具
+  仍返回原来的 `#create=` 链接，预览回退为在本页渲染 Mermaid，导出工具则报告
+  找不到命令行。
 
 ## 配置
 
@@ -112,9 +114,9 @@ agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行�
 | `env.DRAWIO_ICON_SERVICE_URL` | `https://icons.diagrams.net/api/icons` | `search_shapes` 用的品牌/概念图标；`off` 关闭 |
 | `env.DRAWIO_ELK_URL` | draw.io CDN | 覆盖 ELK 包（http 地址或本地文件路径） |
 | `env.DRAWIO_SHAPE_INDEX_URL` | jsdelivr | 覆盖图形索引（首次 `search_shapes` 约 4.8 MB） |
-| `env.DRAWIO_CLI` | 自动探测 | 把 Mermaid / CSV 转成 XML 的 draw.io 可执行文件路径。默认在常见安装位置和 `PATH` 里找（Windows `draw.io.exe`、macOS `/Applications/draw.io.app/…`、Linux `drawio`）；便携版或非标准安装时显式指定。 |
+| `env.DRAWIO_CLI` | 自动探测 | Mermaid / CSV 转换以及 `save_diagram` / `export_diagram` 使用的 draw.io 可执行文件路径。默认在常见安装位置和 `PATH` 里找（Windows `draw.io.exe`、macOS `/Applications/draw.io.app/…`、Linux `drawio`）；便携版或非标准安装时显式指定。缺失的 CLI 会在下次调用时重新探测，所以会话中途安装 Desktop 也能用上。 |
 | `env.DRAWIO_NORMALIZE` | on | `off` 时 Mermaid 和 CSV 保持原来的 `#create=` 链接 |
-| `env.DRAWIO_CLI_TIMEOUT_MS` | `90000` | 转换超时；超时后改用原来的 `#create=` 链接 |
+| `env.DRAWIO_CLI_TIMEOUT_MS` | `90000` | 转换或导出超时；转换超时后改用原来的 `#create=` 链接，导出则报告超时 |
 
 `toolLoading` 有意保持 `eager`。十个工具的说明都很长（`open_drawio_xml` 带着整套
 XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频繁，每次多一趟
@@ -128,6 +130,7 @@ XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频
 | DSH 日志里出现 `spawn C:\…\node.exe ENOENT` | 行的 `cwd` 指向了不存在的目录。当前版本由 bundle 自身推导；若仍有旧覆盖写死了路径，删掉那行覆盖。 |
 | 卡片显示 *非绘图文件* / *Unexpected token inside opening tag* | 图表 XML 非法（最常见是 `style` 里出现未转义的引号）。让 agent 重新输出 XML，或修正该属性。 |
 | 侧栏显示 XML 而不是图 | profile 没有侧栏文档预览包，或 `viewer.diagrams.net` 不可达。此时回退到文本视图是预期行为。 |
+| `export_diagram` 说 draw.io 未安装 | CLI 依次在 `DRAWIO_CLI`、常见安装位置和 `PATH` 中查找。先用 `draw.io.exe -V` 确认；便携版请设置 `DRAWIO_CLI`。缺失的 CLI 会在下次调用重探，但升级插件本身仍需重启 DSH。 |
 | 第一次 `search_shapes` 很慢 | 它要下载约 4.8 MB 的图形索引，之后在进程内缓存。 |
 | 新发布的版本从镜像源装不上 | 镜像对新包有同步延迟；把 `npm_config_registry` 指向 `https://registry.npmjs.org`，或稍等。 |
 

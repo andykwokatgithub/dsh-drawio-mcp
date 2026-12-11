@@ -33,7 +33,7 @@ no browser tab opens unless you ask for one.
 | `search_shapes` | ~10,000 library shapes, returned as ready-to-use style strings |
 | `list_pages` / `get_page` / `set_page` | Read and rewrite one page of a local `.drawio` file |
 | `save_diagram` | Write a diagram to a `.drawio` file; `create` (default) refuses an existing file, `replace` backs it up first and returns a cell diff; `png` and `verify` export and render it |
-| `export_diagram` | Export a saved file to svg / png / pdf / html / xml / jpg with the draw.io CLI; SVG carries its fonts and the diagram XML; existing outputs are kept unless `overwrite` |
+| `export_diagram` | Export a saved file to svg / png / pdf / html / xml / jpg / json with the draw.io CLI; SVG carries its fonts and the diagram XML; PDF crop, width/height fit, JPEG quality, SVG optimize and HTML theme are available; existing outputs are kept unless `overwrite` |
 
 **Three places a diagram appears.**
 
@@ -108,8 +108,10 @@ render that file on open.
 - **draw.io Desktop (optional, recommended)** — when its CLI is installed, the
   Mermaid and CSV tools convert the source on the server and send the preview a
   `#R` XML link, so a Mermaid diagram is drawn by draw.io's own converter and
-  renderer. Without it those two tools keep the stock `#create=` link and the
-  preview falls back to rendering Mermaid in this page.
+  renderer; `save_diagram` can export and verify, and `export_diagram` covers
+  every format. Without it those two tools keep the stock `#create=` link, the
+  preview falls back to rendering Mermaid in this page, and the export tools
+  report that the CLI is missing.
 
 ## Configuration
 
@@ -124,9 +126,9 @@ Editing `cordis.patch.yml` and recomposing is the whole configuration.
 | `env.DRAWIO_ICON_SERVICE_URL` | `https://icons.diagrams.net/api/icons` | Brand/concept icons for `search_shapes`; `off` disables |
 | `env.DRAWIO_ELK_URL` | draw.io CDN | Override the ELK bundle (http URL or local file path) |
 | `env.DRAWIO_SHAPE_INDEX_URL` | jsdelivr | Override the shape index (≈4.8 MB on first `search_shapes`) |
-| `env.DRAWIO_CLI` | auto-detected | Path to the draw.io executable that converts Mermaid and CSV to XML. The default install locations and `PATH` are searched (Windows `draw.io.exe`, macOS `/Applications/draw.io.app/…`, Linux `drawio`); set it for a portable or non-standard install. |
+| `env.DRAWIO_CLI` | auto-detected | Path to the draw.io executable that converts Mermaid and CSV, and that `save_diagram` / `export_diagram` run. The default install locations and `PATH` are searched (Windows `draw.io.exe`, macOS `/Applications/draw.io.app/…`, Linux `drawio`); set it for a portable or non-standard install. A missing CLI is re-probed, so installing Desktop mid-session is picked up by the next call. |
 | `env.DRAWIO_NORMALIZE` | on | `off` keeps the stock `#create=` link for Mermaid and CSV |
-| `env.DRAWIO_CLI_TIMEOUT_MS` | `90000` | Give up on a conversion after this and use the stock `#create=` link |
+| `env.DRAWIO_CLI_TIMEOUT_MS` | `90000` | Give up on a conversion or export after this; a conversion falls back to the stock `#create=` link, an export reports the timeout |
 
 `toolLoading` is deliberately left at `eager`. The ten descriptions are long
 (`open_drawio_xml` carries the whole XML ruleset), so `on-demand` would save
@@ -141,6 +143,7 @@ round trip every time costs more than the tokens.
 | `spawn C:\…\node.exe ENOENT` in the DSH log | The row's `cwd` pointed at a directory that does not exist. This version derives it from the bundle itself; if a stale patch still pins a path, remove the override. |
 | A card says *非绘图文件* / *Unexpected token inside opening tag* | The diagram XML is malformed (an unescaped quote inside a `style` is the usual culprit). Ask the agent to re-emit the XML, or fix the attribute. |
 | The sidebar shows XML text instead of the diagram | The profile has no sidebar document-preview package, or `viewer.diagrams.net` is unreachable. The text viewer is the documented fallback. |
+| `export_diagram` says draw.io is not installed | The CLI is looked up in `DRAWIO_CLI`, the usual install locations, then `PATH`. Check `draw.io.exe -V`; set `DRAWIO_CLI` for a portable install. A missing CLI is re-probed on the next call, but a plugin upgrade still needs a DSH restart. |
 | `search_shapes` is slow the first time | It downloads a ≈4.8 MB shape index once, then caches it for the process. |
 | A newly published version does not install from a mirror registry | Mirrors lag newly published packages; point `npm_config_registry` at `https://registry.npmjs.org` or wait. |
 

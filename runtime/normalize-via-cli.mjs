@@ -53,9 +53,18 @@ export function normalizeDisabled()
  */
 export function findDrawioCli()
 {
-  if (cliPath !== undefined)
+  // A missing CLI is deliberately not cached: a Desktop installed while the
+  // server is running has to be found by the next call, not by a restart.
+  // A found path is re-checked for the same reason at the other end — an
+  // uninstall or a moved install must not keep handing out a dead path.
+  if (cliPath !== undefined && cliPath !== null && isExecutable(cliPath))
   {
     return cliPath;
+  }
+
+  if (cliPath !== undefined)
+  {
+    cliPath = undefined;
   }
 
   const candidates = [];
@@ -159,23 +168,27 @@ function cacheKey(exe, version, type, text)
 }
 
 let versionPromise;
+let versionExe;
 
 /**
- * The CLI's version string, or "" when it cannot be read. Cached for the life
- * of the process: it only changes when the user upgrades draw.io, and that
- * comes with a restart of the server anyway.
+ * The CLI's version string, or "" when it cannot be read. Cached per
+ * executable: a Desktop installed while the server runs is re-probed instead
+ * of answered from a stale cache.
  *
  * @returns {Promise<string>}
  */
 export function drawioVersion()
 {
-  if (versionPromise !== undefined)
+  const exe = findDrawioCli();
+
+  // The version belongs to the executable that answered it. An empty answer
+  // cached before Desktop was installed must not outlive the install.
+  if (versionPromise !== undefined && versionExe === exe)
   {
     return versionPromise;
   }
 
-  const exe = findDrawioCli();
-
+  versionExe = exe;
   versionPromise = exe === null
     ? Promise.resolve("")
     : runCapture(exe, ["-V"], 15000).then(
@@ -184,6 +197,53 @@ export function drawioVersion()
       );
 
   return versionPromise;
+}
+
+let helpPromise;
+let helpExe;
+
+/**
+ * The CLI's own `--help` text, or "" when it cannot be read. Cached per
+ * executable for the same reason the version is: an install must not be
+ * answered from a stale probe.
+ *
+ * @returns {Promise<string>}
+ */
+export function drawioHelp()
+{
+  const exe = findDrawioCli();
+
+  if (helpPromise !== undefined && helpExe === exe)
+  {
+    return helpPromise;
+  }
+
+  helpExe = exe;
+  helpPromise = exe === null
+    ? Promise.resolve("")
+    : runCapture(exe, ["--help"], 20000).catch(() => "");
+
+  return helpPromise;
+}
+
+/**
+ * Whether the installed CLI's help lists one option. `null` means the help
+ * could not be read, which is the caller's cue to let the CLI answer instead
+ * of refusing an option that may exist.
+ *
+ * @param {string} flag - the long form, e.g. "--crop"
+ * @returns {Promise<boolean|null>}
+ */
+export async function drawioSupports(flag)
+{
+  const help = await drawioHelp();
+
+  if (help === "")
+  {
+    return null;
+  }
+
+  return help.includes(flag);
 }
 
 function runCapture(exe, args, timeoutMs)
@@ -485,7 +545,10 @@ function run(exe, args, timeoutMs)
     try
     {
       child = spawn(exe, args, {
-        stdio: "ignore",
+        // The CLI's own message is the only useful part of a failed export
+        // ("input file/directory not found", an unsupported flag, a crash).
+        // Discarding it left the caller with a bare exit code.
+        stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
         cwd: tmpdir(),
       });
@@ -498,6 +561,18 @@ function run(exe, args, timeoutMs)
     }
 
     let settled = false;
+    let output = "";
+
+    const remember = function(chunk)
+    {
+      // Electron can be noisy on startup and the log has no bound; the tail
+      // is what names the failure, so keep only that.
+      output = (output + chunk.toString()).slice(-8192);
+    };
+
+    child.stdout.on("data", remember);
+    child.stderr.on("data", remember);
+
     const timer = setTimeout(function()
     {
       if (settled)
@@ -507,7 +582,7 @@ function run(exe, args, timeoutMs)
 
       settled = true;
       killTree(child);
-      reject(new Error("timed out after " + timeoutMs + " ms"));
+      reject(new Error("timed out after " + timeoutMs + " ms" + tail(output)));
     }, timeoutMs);
 
     child.on("error", function(error)
@@ -538,10 +613,40 @@ function run(exe, args, timeoutMs)
       }
       else
       {
-        reject(new Error("draw.io exited with code " + code));
+        reject(new Error("draw.io exited with code " + code + tail(output)));
       }
     });
   });
+}
+
+/**
+ * The last meaningful line of a CLI run, for an error that names the cause.
+ * Chromium's own `ERROR:`/`WARNING:` lines and the `[pid:...]` prefixes are
+ * dropped when anything else was printed; a run with only those still reports
+ * its last line rather than nothing.
+ *
+ * @param {string} output
+ * @returns {string} ": <line>", or "" when the run printed nothing
+ */
+function tail(output)
+{
+  const lines = String(output)
+    .split(/\r?\n/)
+    .map(function(line) { return line.trim(); })
+    .filter(function(line) { return line !== ""; });
+
+  if (lines.length === 0)
+  {
+    return "";
+  }
+
+  const meaningful = lines.filter(function(line)
+  {
+    return !/^(ERROR:|WARNING:|INFO:|\[)/.test(line);
+  });
+  const line = (meaningful.length > 0 ? meaningful : lines).slice(-1)[0];
+
+  return ": " + line.slice(0, 300);
 }
 
 /**

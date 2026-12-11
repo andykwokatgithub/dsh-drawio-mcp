@@ -130,7 +130,12 @@ export async function saveDiagram({ filePath: rawPath, content, mode = "create",
 
   if (verify && summary.wrote)
   {
-    summary.verify = await renderCheck(filePath);
+    // The PNG export already started the renderer and read the page back; a
+    // second Electron launch would only prove the same thing again. The SVG
+    // check is still the fallback when that export failed.
+    summary.verify = summary.png !== null && summary.png.error === undefined
+      ? { ok: true, bytes: summary.png.bytes, via: "png" }
+      : await renderCheck(filePath);
   }
 
   return summary;

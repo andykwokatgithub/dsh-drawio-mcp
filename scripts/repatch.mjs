@@ -110,8 +110,9 @@ tools.push({
     "mode=\\"create\\", which refuses an existing file; pass mode=\\"replace\\" (and " +
     "optionally page) to swap one page of an existing file — it is backed up " +
     "first and the result comes back as a cell-level diff. png=true also exports " +
-    "<name>.png with the diagram embedded; verify=true renders the file once " +
-    "through the draw.io CLI to prove it still draws.",
+    "<name>.png with the diagram embedded; verify=true proves the file still " +
+    "draws — the PNG render is that proof when png is also set, and a separate " +
+    "SVG check runs when it is not.",
   inputSchema:
   {
     type: "object",
@@ -205,7 +206,9 @@ const server = new Server(`,
         if (saved.verify)
         {
           lines.push(saved.verify.ok
-            ? "Verified: renders " + saved.verify.bytes + " bytes of SVG"
+            ? (saved.verify.via === "png"
+              ? "Verified: the PNG render succeeded (" + saved.verify.bytes + " bytes)"
+              : "Verified: renders " + saved.verify.bytes + " bytes of SVG")
             : "Verify failed: " + (saved.verify.error ?? "the render produced no SVG"));
         }
 
@@ -266,12 +269,16 @@ const server = new Server(`,
 tools.push({
   name: "export_diagram",
   description:
-    "Exports a saved .drawio file with the draw.io CLI: svg, png, pdf, html, xml " +
-    "or jpg. The file must exist — save_diagram writes it. SVG carries its fonts " +
-    "and the diagram XML, so it stays re-openable and looks the same on another " +
-    "machine. An existing output is kept unless overwrite=true. page / pages / " +
-    "allPages choose what a multi-page document exports; layers exports frames " +
-    "that line up. The html output is a viewer page and still loads the viewer " +
+    "Exports a saved .drawio file with the draw.io CLI: svg, png, pdf, html, " +
+    "xml, jpg or json. The file must exist — save_diagram writes it. SVG carries " +
+    "its fonts and the diagram XML, so it stays re-openable and looks the same " +
+    "on another machine. An existing output is kept unless overwrite=true. " +
+    "page / pages / allPages choose what a multi-page document exports; layers " +
+    "exports frames that line up. crop trims a PDF to the diagram; width/height " +
+    "fit the output; quality sets JPEG quality; htmlTheme themes the HTML " +
+    "viewer. optimize shrinks an SVG but drops its embedded fonts, so Office " +
+    "and Inkscape may show no text — leave it off for a file that has to " +
+    "travel. The html output is a viewer page and still loads the viewer " +
     "script from the CDN.",
   inputSchema:
   {
@@ -279,14 +286,20 @@ tools.push({
     properties:
     {
       path: { type: "string", description: "Existing .drawio or .xml file." },
-      format: { type: "string", enum: ["svg", "png", "pdf", "html", "xml", "jpg"], description: "Output format. Default: svg." },
-      formats: { type: "array", items: { type: "string", enum: ["svg", "png", "pdf", "html", "xml", "jpg"] }, description: "Several formats at once, e.g. svg + png + pdf." },
+      format: { type: "string", enum: ["svg", "png", "pdf", "html", "xml", "jpg", "json"], description: "Output format. Default: svg." },
+      formats: { type: "array", items: { type: "string", enum: ["svg", "png", "pdf", "html", "xml", "jpg", "json"] }, description: "Several formats at once, e.g. svg + png + pdf." },
       out: { type: "string", description: "Output file (one format) or directory (several)." },
       scale: { type: "number", description: "Zoom factor." },
       border: { type: "number", description: "Border around the diagram." },
       transparent: { type: "boolean", description: "Transparent background (png / svg)." },
       theme: { type: "string", enum: ["dark", "light", "auto"] },
       size: { type: "string", enum: ["diagram", "page"] },
+      crop: { type: "boolean", description: "Crop a PDF to the diagram size." },
+      width: { type: "number", description: "Fit the image/PDF into this width, preserving the aspect ratio." },
+      height: { type: "number", description: "Fit the image/PDF into this height, preserving the aspect ratio." },
+      quality: { type: "number", description: "JPEG quality, 1-100 (default 90)." },
+      optimize: { type: "boolean", description: "Optimize the SVG: smaller, but its embedded fonts are dropped, so Office and Inkscape may show no text." },
+      htmlTheme: { type: "string", enum: ["dark", "light", "auto"], description: "Theme of the exported HTML viewer." },
       page: { type: "string", description: "1-based page index." },
       pages: { type: "string", description: "Page range such as \\"1..3\\" (pdf / json)." },
       allPages: { type: "boolean" },
@@ -319,6 +332,12 @@ const server = new Server(`,
           transparent: args?.transparent === true,
           theme: args?.theme,
           size: args?.size,
+          crop: args?.crop === true,
+          width: args?.width,
+          height: args?.height,
+          quality: args?.quality,
+          optimize: args?.optimize === true,
+          htmlTheme: args?.htmlTheme,
           page: args?.page,
           pages: args?.pages,
           layers: args?.layers,
