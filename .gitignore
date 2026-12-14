@@ -9,5 +9,7 @@ Thumbs.db
 *.tgz
 /diagrams/
 /pack.json
+# Diagrams the host service writes while it is exercised: exports and backups too.
+/runtime/docs/
 # Throwaway probes and harness pages: never part of the package.
 /.build/
