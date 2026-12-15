@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The turn-tail panel now follows the file tools, not only `open_drawio_*`.
+  Turns whose diagrams came from `save_diagram`, `convert_diagram`,
+  `arrange_diagram` or `set_page` used to show the MCP tool rows with no
+  diagram panel; the `drawioTurn` projection now records those saved paths and
+  the panel reads them through the Session's workspace-files remote. A `.drawio`
+  file delivered with `present` also produces a panel, and its final path
+  replaces the file tools' intermediate targets so scratch files are not shown
+  as extra panels.
+
 ## 0.5.0 — 2026-12-15
 
 ### Added

@@ -40,8 +40,8 @@ no browser tab opens unless you ask for one.
 **Three places a diagram appears.**
 
 - An inline card in the tool's own row, during and after the call.
-- A collapsible panel at the **turn tail** — one per turn that drew something, so
-  earlier turns keep their diagram after the tool rows collapse.
+- A collapsible panel at the **turn tail** — one per turn that drew or delivered
+  a diagram, so earlier turns keep their diagram after the tool rows collapse.
 - A **sidebar preview** for a saved `.drawio` file, so opening one from the right
   Sidebar's Files page shows the diagram instead of its XML.
 
@@ -103,6 +103,12 @@ the conversation header's overflow menu. Its menu holds the three actions:
 and **Open in web app**, which hands it to `app.diagrams.net`. To keep it in the
 workspace, the agent can write the XML to a file and the sidebar preview will
 render that file on open.
+
+The panel follows the file tools too. If the agent uses `save_diagram`,
+`convert_diagram`, `arrange_diagram` or `set_page`, or delivers a `.drawio`
+file with `present`, that turn still gets the same turn-tail panel; it does not
+require an `open_drawio_*` call. The panel reads the document through the
+Session's workspace-files remote and expands to the same local preview.
 
 ## Requirements
 
@@ -192,13 +198,20 @@ The client half (`client.js`) adds two contributions:
 
 - three `tool.call.toolview` entries keyed by tool name — the inline card;
 - a **Turn-scoped conversation definition** (`drawioTurn`) that folds that turn's
-  `tool/call` and `tool/result` events into `{ diagrams }` and publishes it with
-  `buildLocationData`, plus a `conversation.chat.turnTail` entry that reads
+  `open_drawio_*` results into URL diagrams, and its `save_diagram`,
+  `convert_diagram`, `arrange_diagram`, `set_page` and `deliverables/presented`
+  events into saved `.drawio` file paths; it publishes `{ diagrams, files }`
+  with `buildLocationData`, plus a `conversation.chat.turnTail` entry that reads
   `turn.data.get('drawioTurn')`.
 
 Deriving the panel from the session log rather than client memory is what makes
 it per-turn and impossible to leak across sessions. Visible text goes through the
 Client locale service under the `drawio` namespace.
+
+The file entries are read with `remote.workspaceFiles.readBytes(sessionId,
+path, …)`, the same Session-confined remote the Sidebar preview uses. When a turn
+presents `.drawio` files, those final deliveries replace the file tools'
+intermediate targets (scratch files are not shown as extra panels).
 
 The definition is registered through `ctx.inject(['uiConversation'], …)`, not
 `ctx.get()` inside `apply`: the conversation service is not guaranteed to exist

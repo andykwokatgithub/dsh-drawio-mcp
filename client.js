@@ -14,6 +14,16 @@ window.__ModuleLoader__.load({
       'mcp__drawio__open_drawio_csv',
     ]
     const DRAWIO_TOOLS = new Set(TOOL_KEYS)
+    // Tools that write a `.drawio` document instead of returning an editor URL.
+    // Their results still name the file they wrote, so the turn projection can
+    // publish it for the turn-tail panel even when the agent never called
+    // `open_drawio_*`.
+    const DRAWIO_FILE_TOOLS = new Set([
+      'mcp__drawio__save_diagram',
+      'mcp__drawio__convert_diagram',
+      'mcp__drawio__arrange_diagram',
+      'mcp__drawio__set_page',
+    ])
     const DRAWIO_TURN = 'drawioTurn'
     const LOCALE_NS = 'drawio'
     // The right Sidebar's document viewer picks an implementation by suffix;
@@ -27,6 +37,14 @@ window.__ModuleLoader__.load({
     const HOST_RENDER = '/drawio/render'
     const HOST_OPEN = '/drawio/open'
     const HOST_OPEN_FILE = '/drawio/open-file'
+
+    // Set once the Client's workspace-files remote exists; see `apply`.
+    let workspaceFileReader = null
+
+    function readWorkspaceDiagram(sessionId, path, signal) {
+      if (workspaceFileReader === null) return Promise.resolve(null)
+      return workspaceFileReader(sessionId, path, signal)
+    }
 
     // Visible text goes through the Client locale service; these strings are the
     // registered dictionaries and, for a profile without that service, the
@@ -49,6 +67,8 @@ window.__ModuleLoader__.load({
           modal: '以窗口查看',
           close: '关闭',
           pending: '正在生成图表…',
+          readingFile: '正在读取图表文件…',
+          fileFailed: '无法读取这个图表文件',
           failed: '这张图没有生成成功',
           fallback: '本地预览不可用，正在尝试网页查看器。',
           webPreview: '网页版预览',
@@ -110,6 +130,8 @@ window.__ModuleLoader__.load({
           modal: 'View in window',
           close: 'Close',
           pending: 'Drawing the diagram…',
+          readingFile: 'Reading the diagram file…',
+          fileFailed: 'Could not read this diagram file',
           failed: 'The diagram was not created',
           fallback: 'Local preview unavailable; trying the web viewer.',
           webPreview: 'Web preview',
@@ -201,6 +223,8 @@ window.__ModuleLoader__.load({
         modal: () => fill('modal'),
         close: () => fill('close'),
         pending: () => fill('pending'),
+        readingFile: () => fill('readingFile'),
+        fileFailed: () => fill('fileFailed'),
         failed: () => fill('failed'),
         fallback: () => fill('fallback'),
         webPreview: () => fill('webPreview'),
@@ -377,11 +401,45 @@ window.__ModuleLoader__.load({
     // events, and `buildLocationData` publishes the result on that Turn. Every
     // Turn therefore renders its own panel, survives a reload, and cannot leak
     // into another Session.
+    // The tool rows are not the only route to a diagram: an agent may draw with
+    // `open_drawio_*` (which returns a URL) or with the file tools (which write
+    // a `.drawio` path). Both are folded here; the panel decides how to load
+    // each one.
+    function isPresentedDiagramPath(value) {
+      return typeof value === 'string' && /\.drawio(?:\.xml)?$/i.test(value)
+    }
+
+    /** The draw.io document named by a successful file-tool result, or null. */
+    function savedDiagramPathOf(name, text) {
+      const line = String(text).split(/\r?\n/, 1)[0]
+      let match
+      switch (name) {
+        case 'mcp__drawio__save_diagram':
+          match = /^(?:Saved|Unchanged:)\s+(.+?\.(?:drawio\.xml|drawio|xml))(?:\s+\(|\s+already)/i.exec(line)
+          break
+        case 'mcp__drawio__convert_diagram':
+          match = /^Converted .+ -> (.+?\.(?:drawio\.xml|drawio|xml)) \(\d+ bytes, \d+ pages?\)/i.exec(line)
+          break
+        case 'mcp__drawio__arrange_diagram':
+          match = /^(?:Arranged page \d+(?: \([^)]*\))? in|Unchanged: page \d+(?: \([^)]*\))? in) (.+?\.(?:drawio\.xml|drawio|xml))(?:\s+with| already)/i.exec(line)
+          break
+        case 'mcp__drawio__set_page':
+          match = /^(?:Updated page \d+|Page \d+) in (.+?\.(?:drawio\.xml|drawio|xml))(?=\.|\s+already)/i.exec(line)
+          break
+        default:
+          return null
+      }
+      return match ? match[1] : null
+    }
+
     const drawioTurnDefinition = {
       kind: DRAWIO_TURN,
       match(event) {
         if (event.type === 'turn/start') return { id: String(event.data.turn), role: 'start' }
         if (event.type === 'tool/call' || event.type === 'tool/result') {
+          return { id: String(event.data.turn), role: 'update' }
+        }
+        if (event.type === 'deliverables/presented') {
           return { id: String(event.data.turn), role: 'update' }
         }
         return null
@@ -390,24 +448,57 @@ window.__ModuleLoader__.load({
         if (match.event.type !== 'turn/start') {
           throw new Error('drawioTurn start match must be turn/start')
         }
-        return { turn: match.event.data.turn, pending: [], diagrams: [] }
+        return {
+          turn: match.event.data.turn,
+          pending: [],
+          diagrams: [],
+          fileCalls: {},
+          files: [],
+          presented: [],
+        }
       },
       update(context, match) {
         const state = context.state
         const event = match.event
         if (state === undefined) return state
+        if (event.type === 'deliverables/presented') {
+          const presentedFiles = Array.isArray(event.data.files) ? event.data.files : []
+          let presented = state.presented
+          for (const file of presentedFiles) {
+            const path = file !== null && typeof file === 'object' ? file.path : null
+            if (!isPresentedDiagramPath(path) || presented.includes(path)) continue
+            presented = [...presented, path]
+          }
+          return presented.length === state.presented.length ? state : { ...state, presented }
+        }
         if (event.type === 'tool/call') {
-          if (!DRAWIO_TOOLS.has(event.data.name)) return state
-          return { ...state, pending: [...state.pending, event.data.callId] }
+          if (DRAWIO_TOOLS.has(event.data.name)) {
+            return { ...state, pending: [...state.pending, event.data.callId] }
+          }
+          if (DRAWIO_FILE_TOOLS.has(event.data.name)) {
+            return { ...state, fileCalls: { ...state.fileCalls, [event.data.callId]: event.data.name } }
+          }
+          return state
         }
         if (event.type === 'tool/result') {
           const callId = event.data.message?.toolCallId
-          if (callId === undefined || !state.pending.includes(callId)) return state
-          const pending = state.pending.filter(id => id !== callId)
-          const editorUrl = editorUrlOf(textOf(event.data.message))
-          const viewerUrl = editorUrl === null ? null : viewerUrlOf(editorUrl)
-          if (viewerUrl === null) return { ...state, pending }
-          return { ...state, pending, diagrams: [...state.diagrams, { callId, editorUrl, viewerUrl }] }
+          if (callId === undefined) return state
+          if (state.pending.includes(callId)) {
+            const pending = state.pending.filter(id => id !== callId)
+            if (event.data.message.isError === true) return { ...state, pending }
+            const editorUrl = editorUrlOf(textOf(event.data.message))
+            const viewerUrl = editorUrl === null ? null : viewerUrlOf(editorUrl)
+            if (viewerUrl === null) return { ...state, pending }
+            return { ...state, pending, diagrams: [...state.diagrams, { callId, editorUrl, viewerUrl }] }
+          }
+          const fileName = state.fileCalls[callId]
+          if (fileName === undefined) return state
+          const fileCalls = { ...state.fileCalls }
+          delete fileCalls[callId]
+          if (event.data.message.isError === true) return { ...state, fileCalls }
+          const path = savedDiagramPathOf(fileName, textOf(event.data.message))
+          if (path === null || state.files.includes(path)) return { ...state, fileCalls }
+          return { ...state, fileCalls, files: [...state.files, path] }
         }
         return state
       },
@@ -417,7 +508,13 @@ window.__ModuleLoader__.load({
           kind: 'turn',
           turn: context.state.turn,
           key: DRAWIO_TURN,
-          value: { diagrams: context.state.diagrams },
+          value: {
+            diagrams: context.state.diagrams,
+            // A presented document is the final deliverable; the file tools'
+            // intermediate targets (a scratch `.swimlane-v2.drawio`, say) must
+            // not sit beside it as extra panels.
+            files: context.state.presented.length > 0 ? context.state.presented : context.state.files,
+          },
         }
       },
     }
@@ -2512,6 +2609,7 @@ window.__ModuleLoader__.load({
               { style: barStyles.body },
               h(DiagramView, {
                 editorUrl: diagram.editorUrl,
+                xml: diagram.xml,
                 title,
                 labels,
                 status: { loading: labels.pending(), failed: labels.failed() },
@@ -2557,6 +2655,7 @@ window.__ModuleLoader__.load({
                 // real box and rebuilds itself if that box changes.
                 h(DiagramView, {
                   editorUrl: diagram.editorUrl,
+                  xml: diagram.xml,
                   title,
                   labels,
                   status: { loading: labels.pending(), failed: labels.failed() },
@@ -2568,18 +2667,114 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /**
+     * A turn-tail entry for a `.drawio` file the turn wrote or delivered.
+     *
+     * The session log only carries the file's path. Its bytes come from the
+     * same Session-scoped workspace-files remote the Sidebar preview uses, so
+     * the read stays confined to this Session's workspace and follows the
+     * file's current content. While the file is being read (or when it can no
+     * longer be read) the row still names the diagram instead of disappearing.
+     */
+    function SavedDiagramPanel({ path, sessionId, index, total, labels }) {
+      const status = useDesktopStatus()
+      const editorBase = status === null ? undefined : status.baseUrl
+      const [state, setState] = React.useState({ phase: 'loading' })
+
+      React.useEffect(() => {
+        let active = true
+        const controller = new AbortController()
+        setState({ phase: 'loading' })
+        void readWorkspaceDiagram(sessionId, path, controller.signal).then(result => {
+          if (!active) return
+          if (result === null || result === undefined || result.ok !== true) {
+            setState({ phase: 'failed' })
+            return
+          }
+          const bytes = result.value !== undefined && result.value !== null ? result.value.data : null
+          const text = bytes instanceof Uint8Array
+            ? new TextDecoder().decode(bytes)
+            : typeof bytes === 'string' ? bytes : null
+          const xml = text === null ? null : diagramXmlOf(text)
+          if (xml === null) {
+            setState({ phase: 'failed' })
+            return
+          }
+          return drawioUrlsOfXml(xml, editorBase).then(urls => {
+            if (!active) return
+            if (urls === null) {
+              setState({ phase: 'failed' })
+              return
+            }
+            setState({ phase: 'ready', xml, editorUrl: urls.editor })
+          })
+        }).catch(() => {
+          if (active) setState({ phase: 'failed' })
+        })
+        return () => {
+          active = false
+          controller.abort()
+        }
+      }, [sessionId, path, editorBase])
+
+      const title = total > 1 ? `${labels.title()} ${labels.index(index, total)}` : labels.title()
+      if (state.phase === 'ready') {
+        return h(DiagramPanel, {
+          diagram: { editorUrl: state.editorUrl, xml: state.xml },
+          index,
+          total,
+          labels,
+        })
+      }
+      const loading = state.phase === 'loading'
+      return h(
+        'div',
+        { style: styles.card },
+        h(
+          'div',
+          { style: barStyles.row },
+          h('span', {
+            style: {
+              ...barStyles.dot,
+              background: loading ? 'var(--dsw-alias-border-l2)' : 'var(--dsw-alias-state-error-primary)',
+            },
+          }),
+          h(
+            'div',
+            { style: barStyles.text },
+            h('span', null, title),
+            h('span', { style: barStyles.subtitle }, loading ? labels.readingFile() : labels.fileFailed()),
+          ),
+        ),
+      )
+    }
+
     function TurnPreview(props) {
       const labels = labelsFor(props.t)
       const turn = props && props.turn
       const data = turnDataOf(turn, DRAWIO_TURN)
       const diagrams = data && Array.isArray(data.diagrams) ? data.diagrams : []
-      if (diagrams.length === 0) return null
+      const files = data && Array.isArray(data.files) ? data.files : []
+      const total = diagrams.length + files.length
+      if (total === 0) return null
       return h(
         'div',
         { style: { margin: '6px 0' } },
-        diagrams.map((diagram, index) =>
-          h(DiagramPanel, { key: diagram.callId, diagram, index, total: diagrams.length, labels }),
-        ),
+        [
+          ...diagrams.map((diagram, index) =>
+            h(DiagramPanel, { key: 'url:' + diagram.callId, diagram, index, total, labels }),
+          ),
+          ...files.map((path, offset) =>
+            h(SavedDiagramPanel, {
+              key: 'file:' + path,
+              path,
+              sessionId: props.sessionId,
+              index: diagrams.length + offset,
+              total,
+              labels,
+            }),
+          ),
+        ],
       )
     }
 
@@ -3228,6 +3423,22 @@ window.__ModuleLoader__.load({
           const locale = typeof scope.get === 'function' ? scope.get('locale') : scope.locale
           if (locale === undefined || typeof locale.register !== 'function') return
           scope.effect(() => locale.register(LOCALE_NS, DICTIONARY), 'drawio: dictionaries')
+        })
+        // Saved `.drawio` files in a turn-tail panel are read through the same
+        // Session-confined workspace-files remote the Sidebar preview uses.
+        // Inject it lazily so a composition without the remote still loads the
+        // URL-based panels instead of refusing this Client module.
+        ctx.inject(['remote', 'remote.workspaceFiles'], scope => {
+          const remote = scope.remote
+          const files = remote !== undefined && remote !== null ? remote.workspaceFiles : undefined
+          if (files === undefined || typeof files.readBytes !== 'function') return
+          scope.effect(() => {
+            const reader = (sessionId, path, signal) => files.readBytes(sessionId, path, {}, signal)
+            workspaceFileReader = reader
+            return () => {
+              if (workspaceFileReader === reader) workspaceFileReader = null
+            }
+          }, 'drawio: workspace diagram files')
         })
         let dictionary
         const translate = () => {

@@ -29,6 +29,9 @@ jobs:
       - name: Runtime behavior
         run: node scripts/test-runtime.mjs
 
+      - name: Client turn projection
+        run: node scripts/test-client.mjs
+
       - name: The patch must not bake in a machine path
         run: |
           if grep -nE 'C:[\\/]|\/home\/|\/Users\/' cordis.patch.yml; then

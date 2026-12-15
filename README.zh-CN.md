@@ -39,8 +39,8 @@
 **图表出现的三个位置。**
 
 - 调用过程中与调用结束后，工具行里的**内联卡片**；
-- 每轮对话末尾的**可折叠面板**——画过图的每一轮各有一份，这样工具行收起后，
-  早先的图仍然可见；
+- 每轮对话末尾的**可折叠面板**——画过图或交付过图表的每一轮各有一份，这样工具行
+  收起后，早先的图仍然可见；
 - 右侧栏对已保存 `.drawio` 文件的**预览**：从右侧栏文件页打开时显示图形，而不是 XML。
 
 每个**本地渲染**的预览（Desktop 渲染或随包 viewer）自带控件：缩放、适应 / 1:1
@@ -92,6 +92,11 @@ agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行�
 **在桌面版打开** 直接在已安装的应用里打开这份文档，**在网页版中打开** 则交给
 `app.diagrams.net`。想留在工作区里，让 agent 把 XML 写进文件，右侧栏预览会直接
 渲染它。
+
+如果 agent 改走文件工具（`save_diagram`、`convert_diagram`、`arrange_diagram`、
+`set_page`），或用 `present` 交付 `.drawio` 文件，这一轮末尾同样会出现面板，不需要
+调用过 `open_drawio_*`。面板通过该会话的 workspace-files remote 读取文档，展开后
+使用相同的本地预览。
 
 ## 环境要求
 
@@ -168,11 +173,17 @@ viewer/Mermaid/CSV 表格。只有前两种网页路径会把 fragment 交给 dr
 
 - 三条按工具名 keyed 的 `tool.call.toolview` —— 内联卡片；
 - 一个**按轮次作用域的 conversation definition**（`drawioTurn`），把该轮的
-  `tool/call` 和 `tool/result` 事件折叠成 `{ diagrams }` 并用 `buildLocationData`
-  发布，同时注册一条 `conversation.chat.turnTail` 读取 `turn.data.get('drawioTurn')`。
+  `open_drawio_*` 结果折叠成 URL 图表，把 `save_diagram`、`convert_diagram`、
+  `arrange_diagram`、`set_page` 和 `deliverables/presented` 事件折叠成已保存的
+  `.drawio` 文件路径；它用 `buildLocationData` 发布 `{ diagrams, files }`，同时
+  注册一条 `conversation.chat.turnTail` 读取 `turn.data.get('drawioTurn')`。
 
 从会话日志而不是客户端内存推导面板，是它「按轮次」且不会跨会话串台的原因。可见
 文本统一走 Client 的 locale 服务，命名空间为 `drawio`。
+
+文件项通过 `remote.workspaceFiles.readBytes(sessionId, path, …)` 读取，和右侧栏预览
+使用同一个受会话限制的 remote。若该轮用 `present` 交付了 `.drawio` 文件，最终交付
+的文件会替代文件工具产生的中间目标，不会把临时文件额外显示成面板。
 
 registration 走 `ctx.inject(['uiConversation'], …)` 而不是在 `apply` 里
 `ctx.get()`：conversation 服务不保证在本模块 apply 时已存在，而一次静默失败的

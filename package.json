@@ -62,7 +62,7 @@
     "prepack": "node scripts/prepare-runtime.mjs",
     "prepare-runtime": "node scripts/prepare-runtime.mjs",
     "validate": "node scripts/validate.mjs .",
-    "test": "node --check index.js && node --check client.js && node --check runtime/normalize-via-cli.mjs && node scripts/validate.mjs . && node scripts/test-runtime.mjs"
+    "test": "node --check index.js && node --check client.js && node --check runtime/normalize-via-cli.mjs && node scripts/validate.mjs . && node scripts/test-runtime.mjs && node scripts/test-client.mjs"
   },
   "dsh": {
     "bundle": {
