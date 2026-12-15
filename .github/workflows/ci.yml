@@ -26,6 +26,9 @@ jobs:
       - name: Manifest, locales, patch YAML
         run: node scripts/validate.mjs .
 
+      - name: Runtime behavior
+        run: node scripts/test-runtime.mjs
+
       - name: The patch must not bake in a machine path
         run: |
           if grep -nE 'C:[\\/]|\/home\/|\/Users\/' cordis.patch.yml; then
@@ -57,8 +60,11 @@ jobs:
             const need = ['index.js', 'client.js', 'cordis.patch.yml', 'LICENSE', 'THIRD-PARTY-NOTICES.md',
               'locale/zh.json', 'locale/en.json', 'runtime/package.json', 'runtime/package-lock.json',
               'docs/DETAIL.md', 'docs/DETAIL.zh.md', 'docs/preview.svg',
+              'runtime/assets/viewer-static.min.js', 'runtime/assets/mermaid.min.js',
+              'runtime/assets/manifest.json', 'runtime/assets/LICENSE-DRAWIO.txt',
+              'runtime/assets/LICENSE-MERMAID.txt',
               'runtime/node_modules/@drawio/mcp/src/index.js',
-              'scripts/prepare-runtime.mjs', 'scripts/repatch.mjs'];
+              'scripts/prepare-runtime.mjs', 'scripts/repatch.mjs', 'scripts/test-runtime.mjs'];
             const missing = need.filter(f => !files.includes(f));
             if (missing.length) { console.error('missing from tarball: ' + missing.join(', ')); process.exit(1) }
             console.log(files.length + ' files, required entries present');

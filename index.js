@@ -15,9 +15,11 @@
  * rather than a missing directory. This module is the only code that knows its
  * own location, so `import.meta.url` is what answers.
  */
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { configureDrawioCli } from './runtime/normalize-via-cli.mjs'
 import {
   desktopStatus,
   openFile,
@@ -28,11 +30,89 @@ import {
 } from './runtime/host-service.mjs'
 
 const runtimeDir = fileURLToPath(new URL('./runtime/', import.meta.url))
+const DEFAULT_BASE_URL = 'https://app.diagrams.net/'
+const ASSET_ROUTES = {
+  '/drawio/assets/viewer-static.min.js': 'viewer-static.min.js',
+  '/drawio/assets/mermaid.min.js': 'mermaid.min.js',
+}
+const assetCache = new Map()
 
 /** The stdio row starts `node <cwd>/node_modules/@drawio/mcp/src/index.js`. */
 const serverEntry = join(runtimeDir, 'node_modules', '@drawio', 'mcp', 'src', 'index.js')
 
 const BODY_LIMIT = 8 * 1024 * 1024
+
+// The native Schemastery schema comes from the DSH installation when available;
+// a linked checkout's ordinary import resolution cannot reach that tree. The
+// Host process may not carry DSH_INSTALL_DIR (that variable is injected into
+// shell tool calls), so try the installation anchors it does carry: its own
+// argument paths and the packaged Desktop layout. The Standard Schema fallback
+// keeps validation and defaults working outside DSH.
+function loadSchemastery() {
+  const candidates = []
+  if (typeof process.env.DSH_INSTALL_DIR === 'string' && process.env.DSH_INSTALL_DIR !== '') {
+    candidates.push(process.env.DSH_INSTALL_DIR)
+  }
+  if (typeof process.argv[2] === 'string') candidates.push(process.argv[2])
+  if (typeof process.argv[1] === 'string') candidates.push(dirname(process.argv[1]))
+  if (typeof process.execPath === 'string') {
+    const resources = join(dirname(process.execPath), 'resources', 'app.asar', 'dsh')
+    candidates.push(resources, join(resources, 'node_modules', '@deepseek-ai', 'dsh'))
+  }
+
+  for (const anchor of candidates) {
+    try {
+      return createRequire(join(anchor, 'package.json'))('@deepseek-ai/schemastery')
+    } catch {
+      // Try the next installation anchor.
+    }
+  }
+  return undefined
+}
+
+const standardConfig = {
+  '~standard': {
+    version: 1,
+    vendor: 'dsh-drawio-mcp',
+    validate(value) {
+      const raw = value === undefined || value === null ? {} : value
+
+      if (typeof raw !== 'object' || Array.isArray(raw)) {
+        return { issues: [{ message: 'config must be an object' }] }
+      }
+
+      const issues = []
+      if (raw.drawioCli !== undefined && typeof raw.drawioCli !== 'string') {
+        issues.push({ message: 'drawioCli must be a string', path: ['drawioCli'] })
+      }
+      if (raw.baseUrl !== undefined && typeof raw.baseUrl !== 'string') {
+        issues.push({ message: 'baseUrl must be a string', path: ['baseUrl'] })
+      }
+      if (raw.openBrowser !== undefined && typeof raw.openBrowser !== 'boolean') {
+        issues.push({ message: 'openBrowser must be a boolean', path: ['openBrowser'] })
+      }
+      if (issues.length > 0) return { issues }
+
+      return {
+        value: {
+          drawioCli: raw.drawioCli ?? '',
+          baseUrl: raw.baseUrl ?? '',
+          ...(raw.openBrowser === undefined ? {} : { openBrowser: raw.openBrowser }),
+        },
+      }
+    },
+  },
+}
+
+const schemastery = loadSchemastery()
+
+export const Config = schemastery !== undefined && typeof schemastery.object === 'function'
+  ? schemastery.object({
+      drawioCli: schemastery.string().default(''),
+      baseUrl: schemastery.string().default(''),
+      openBrowser: schemastery.boolean(),
+    })
+  : standardConfig
 
 function sendJson(response, status, value)
 {
@@ -91,7 +171,39 @@ function ownerOnly(peer, response)
   return false
 }
 
-export function apply(ctx) {
+function baseUrlOf(value) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (text === '') return DEFAULT_BASE_URL
+  return text.endsWith('/') ? text : text + '/'
+}
+
+function serveAsset(response, name) {
+  let bytes = assetCache.get(name)
+
+  if (bytes === undefined) {
+    bytes = readFileSync(join(runtimeDir, 'assets', name))
+    assetCache.set(name, bytes)
+  }
+
+  response.writeHead(200, {
+    'content-type': 'application/javascript; charset=utf-8',
+    'cache-control': 'public, max-age=86400',
+    'content-length': bytes.length,
+  })
+  response.end(bytes)
+}
+
+export function apply(ctx, config = {})
+{
+  const options = config !== null && typeof config === 'object' ? config : {}
+  const baseUrl = baseUrlOf(options.baseUrl || process.env.DRAWIO_BASE_URL)
+  const configuredCli = typeof options.drawioCli === 'string' ? options.drawioCli.trim() : ''
+  const openBrowser = typeof options.openBrowser === 'boolean'
+    ? options.openBrowser
+    : /^(on|true|1|yes)$/i.test(String(process.env.DRAWIO_BROWSER ?? ''))
+
+  configureDrawioCli(configuredCli)
+
   if (!existsSync(serverEntry)) {
     throw new Error(
       `drawio: the vendored runtime is missing. ${serverEntry} does not exist. ` +
@@ -100,6 +212,15 @@ export function apply(ctx) {
   }
   // Published for `cordis.patch.yml`, which injects it as the MCP row's `cwd`.
   ctx.provide('drawioRuntimeDir', runtimeDir)
+  // The MCP row reads the same resolved values as the Host routes, so a
+  // configured portable draw.io CLI or a self-hosted editor is not visible to
+  // only one half of the bundle.
+  const runtimeEnv = {
+    DRAWIO_BROWSER: openBrowser ? 'on' : 'off',
+    DRAWIO_BASE_URL: baseUrl,
+  }
+  if (configuredCli !== '') runtimeEnv.DRAWIO_CLI = configuredCli
+  ctx.provide('drawioRuntimeEnv', runtimeEnv)
 
   // The Host routes behind the card's desktop action and the preview's offline
   // fallback. `webServer` is optional: a non-web composition still
@@ -125,7 +246,7 @@ export function apply(ctx) {
 
             try
             {
-              sendJson(response, 200, await desktopStatus())
+              sendJson(response, 200, { ...(await desktopStatus()), baseUrl })
             }
             catch (error)
             {
@@ -229,6 +350,24 @@ export function apply(ctx) {
             }
           },
         }),
+        ...Object.entries(ASSET_ROUTES).map(([path, name]) => server.register({
+          kind: 'exact',
+          path,
+          auth: 'required',
+          handler: async (request, response) =>
+          {
+            if (request.method !== 'GET') return sendJson(response, 405, { error: 'GET only' })
+
+            try
+            {
+              serveAsset(response, name)
+            }
+            catch (error)
+            {
+              respondError(response, error)
+            }
+          },
+        })),
       ]
 
       return () =>

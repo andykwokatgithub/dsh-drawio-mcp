@@ -4,58 +4,88 @@
 
 ### Added
 
-- **Open in desktop**: the conversation card and its turn-tail panel open their
-  document as a scratch copy in draw.io Desktop, and the Sidebar opens the real
-  file through its `dsh-resource://` address. The app is launched with the
-  user's own profile, so an already-open window receives the file; saving the
-  Sidebar's file refreshes its preview in place.
-- A preview whose viewer script cannot load now falls back to the Host: the
-  installed Desktop CLI renders the page to SVG, and the preview keeps the same
-  surface and controls. The framed viewer remains the last resort.
-- The conversation card's header and the turn-tail panel's row offer
-  **Download .drawio**: each decodes its own `#R` fragment and saves the
-  document as `diagram.drawio`, the file to hand to draw.io Desktop. It is
-  client-side only — no Host round trip and no CLI.
-- `export_diagram` also exports a directory in one batch: one CLI run per
-  format over every `.drawio`, `.vsdx`, `.mmd`, `.mermaid` or `.csv` under it
-  (`recursive` for subfolders), with `out` required and a per-file `timeout`.
-  The CLI flattens output into that directory, so two sources with the same
-  basename are refused before anything is written.
-- `convert_diagram`: turn a `.vsdx`, `.mmd` / `.mermaid`, `.csv`, `.drawio` or
-  `.xml` into a `.drawio` through the draw.io CLI, with optional `layout` and
-  `normalize`. `out` defaults to the source name for non-draw.io sources; an
-  existing target is refused unless `overwrite=true` and backed up when it is
-  replaced; every page is laid out, one CLI run per page.
-- `arrange_diagram`: lay out one page of a saved document with the CLI's own
-  presets or the Layout dialog's JSON. It backs the file up, returns a
-  cell-level diff, and leaves an already-arranged page untouched.
-- `export_diagram` can also write `json`, crop a PDF to the diagram, fit an
-  image or PDF into `width`/`height`, set JPEG `quality`, shrink an SVG with
-  `optimize` (opt-in: it drops the embedded fonts), and theme the HTML viewer
-  with `htmlTheme`. Its `xml` output is uncompressed, and a missing output
-  directory is created instead of failing the CLI.
+- **Desktop → web app → bundled viewer preview chain.** With draw.io Desktop
+  installed, Host previews render locally through its CLI. Without it and
+  online, the read-only `viewer.diagrams.net` web viewer is used, with **Preview
+  locally** and **Open in web app** controls. Offline (or after choosing local
+  preview), the bundled viewer/Mermaid renders the page; CSV uses a simplified
+  local table.
+- **Bundled browser assets.** `runtime/assets/viewer-static.min.js` (32.8.8) and
+  `mermaid.min.js` (11.17.2) ship with the package and are served by the Host
+  from `/drawio/assets/*`, so offline previews do not load a script from a CDN.
+  `runtime/assets/manifest.json` pins their versions and SHA-256; licence files
+  and third-party notices are included.
+- **Open in desktop.** The conversation card and turn-tail panel open a scratch
+  copy in draw.io Desktop, and the Sidebar opens the real file through its
+  `dsh-resource://` address. Saving the Sidebar's file refreshes its preview in
+  place.
+- **Download .drawio / Download source.** The card and turn-tail panel save the
+  document as `diagram.drawio` when it came from `#R` XML; Mermaid/CSV
+  `#create=` results offer their source as `.mmd` or `.csv`. Both are
+  client-side only.
+- `export_diagram` batch exports, `convert_diagram`, `arrange_diagram`, and the
+  additional export options (json, crop, width/height, quality, optimize,
+  htmlTheme, uncompressed xml) remain available; the last three CLI-dependent
+  operations need Desktop.
+- **Host configuration.** The `drawio-diagram-card` row accepts `drawioCli`,
+  `baseUrl` and `openBrowser`. The same resolved values are published as the
+  `drawioRuntimeEnv` service and used by the MCP row, so a portable CLI or a
+  self-hosted base URL reaches both halves. `openBrowser: true` lets a headless /
+  SDK / ACP profile open the system browser directly.
 
 ### Changed
 
-- The Sidebar's **Open in draw.io** is now **Open in browser**, beside **Open in
-  desktop**, so the two destinations name themselves.
-- A failed CLI run now reports the CLI's own last line (`input file/directory
-  not found`, a rejected flag) instead of a bare exit code, and an option the
-  installed CLI's `--help` does not list is refused by name rather than
-  silently ignored.
-- The CLI is re-probed when it is missing, and the version and help probes are
-  cached per executable, so a Desktop installed while the server runs is used
-  without a restart.
-- `save_diagram` with `png` and `verify` starts the renderer once: the PNG
-  export is the proof, and the separate SVG check runs only when it failed.
-- The desktop actions use four owner-only Host routes; the card sends diagram
-  XML, and the Sidebar's address is resolved to its Session workspace root
-  before anything is launched.
+- The tool card header and the turn-tail panel now keep **Download .drawio**,
+  **Open in desktop** and **Open in web app** inside one horizontal **⋯**
+  overflow menu, matching the conversation header's three-dot glyph. Its rows
+  keep the Sidebar open-with menu's monitor / globe glyphs and use a
+  down-into-a-file glyph for download. Launch results stay beside the trigger as
+  a live status, pending rows are disabled, and keyboard focus still returns to
+  the trigger.
+- The local preview toolbar's **Export SVG** button is now **Download .drawio**.
+  It saves the complete original document — every page included — as a
+  client-side `.drawio` download, matching the ⋯ menu action. A Mermaid
+  `#create=` link has no document, so its button reads **Download source** and
+  saves the `.mmd` source. Use `export_diagram` for SVG, PNG or PDF exports.
+- The Sidebar's **open with** split control now uses this plugin's own local
+  `Menu` component instead of loading `@deepseek-ai/dsh-client-ui-primitives` as
+  a module. It keeps placement, arrow-key movement, Escape and focus return; the
+  control follows the host header order instead of injecting a global style or
+  rewriting another package's DOM. Its browser destination is now **Open in web
+  app**; without Desktop it renders as a plain web-app link.
+- **Open in browser / Edit in browser** labels became **Open in web app** to
+  name the `app.diagrams.net` destination.
+- The Host registers the four owner-only `/drawio` routes and the two
+  authenticated `/drawio/assets/*` routes; both are covered by the security
+  notes.
+- A failed CLI run reports the CLI's own last line, and an option the installed
+  CLI's `--help` does not list is refused by name. A missing CLI error now points
+  at the draw.io web app as the alternative.
+- The Desktop status is refreshed on window focus/visibility instead of being
+  cached for the Client's lifetime; the response also carries the configured
+  editor base URL.
+- The modal preview gets a focus trap, initial focus and focus return; the page
+  list gets keyboard navigation and focus handling. Its scrim leaves the Desktop
+  caption strip unpainted and uses theme mask tokens, while viewport-relative
+  gutters and the host's overlay-top inset keep its close button clear of the
+  native window buttons.
+- Documentation and the locale descriptions now state that the MCP file tools
+  run with the Host process's filesystem permissions and are not sandboxed by
+  DSH's file policy; the privacy wording distinguishes local preview from the
+  online draw.io sites.
 
 ### Fixed
 
+- Switching the preview back to the diagram no longer paints a lesser control
+  for a frame: the desktop answer is kept beside its promise, so a remount starts
+  with it.
 - The cell-level diff compares cells after canonicalizing attribute order and
   whitespace, so a CLI round trip no longer reports untouched cells as changed.
+- The CLI is re-probed when it is missing, and version/help probes are cached per
+  executable, so a Desktop installed while the server runs is picked up by the
+  next call.
+- `save_diagram` with `png` and `verify` starts the renderer once: the PNG export
+  is the proof, and the separate SVG check runs only when it failed.
 
 ## 0.4.0 — 2026-12-11
 

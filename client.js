@@ -5,7 +5,9 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     // The draw.io tools answer with "Draw.io Editor URL:\n<url>" plus a note.
-    const EDITOR_URL = /https:\/\/app\.diagrams\.net\/[^\s<>"'`]+/
+    // Reading the labelled line keeps a configured self-hosted base URL
+    // working without trying to enumerate every draw.io hostname in a regex.
+    const EDITOR_URL = /Draw\.io Editor URL:\s*(https?:\/\/[^\s<>"'`]+)/
     const TOOL_KEYS = [
       'mcp__drawio__open_drawio_xml',
       'mcp__drawio__open_drawio_mermaid',
@@ -34,8 +36,10 @@ window.__ModuleLoader__.load({
         card: {
           title: 'draw.io 图表',
           subtitle: '对话内生成 · 点开展开预览',
-          edit: '在浏览器中编辑',
+          more: '更多操作',
+          edit: '在网页版中打开',
           download: '下载 .drawio',
+          downloadSource: '下载源文件',
           openDesktop: '在桌面版打开',
           opening: '正在打开…',
           opened: '已打开',
@@ -46,12 +50,15 @@ window.__ModuleLoader__.load({
           close: '关闭',
           pending: '正在生成图表…',
           failed: '这张图没有生成成功',
+          fallback: '本地预览不可用，正在尝试网页查看器。',
+          webPreview: '网页版预览',
+          localPreview: '本地预览',
+          csvPreview: '本地 CSV 预览（简化）',
           noUrl: '结果里没有图表链接。',
           multiple: '{index}/{total}',
           zoomIn: '放大',
           zoomOut: '缩小',
           fit: '适应',
-          exportSvg: '导出 SVG',
           prevPage: '上一页',
           nextPage: '下一页',
           pages: '页面',
@@ -63,16 +70,24 @@ window.__ModuleLoader__.load({
           frame: 'draw.io 图表预览',
           loading: '正在解析图表…',
           failed: '这个文件里没有可显示的 draw.io 图表。',
+          fallback: '本地预览不可用，正在尝试网页查看器。',
+          webPreview: '网页版预览',
+          localPreview: '本地预览',
+          csvPreview: '本地 CSV 预览（简化）',
           hint: '右上角的「打开方式」可以切换成纯文本。',
-          edit: '在浏览器中打开',
+          edit: '在网页版中打开',
           openDesktop: '在桌面版打开',
+          download: '下载 .drawio',
+          downloadSource: '下载源文件',
+          // The menu's heading: it names the question the rows answer, so the
+          // two destinations read as one choice instead of two unrelated actions.
+          openTo: '打开方式',
           opening: '正在打开…',
           opened: '已打开',
           openFailed: '打开失败',
           zoomIn: '放大',
           zoomOut: '缩小',
           fit: '适应',
-          exportSvg: '导出 SVG',
           prevPage: '上一页',
           nextPage: '下一页',
           pages: '页面',
@@ -82,8 +97,10 @@ window.__ModuleLoader__.load({
         card: {
           title: 'draw.io diagram',
           subtitle: 'Drawn in this conversation · expand to preview',
-          edit: 'Edit in browser',
+          more: 'More actions',
+          edit: 'Open in web app',
           download: 'Download .drawio',
+          downloadSource: 'Download source',
           openDesktop: 'Open in desktop',
           opening: 'Opening…',
           opened: 'Opened',
@@ -94,12 +111,15 @@ window.__ModuleLoader__.load({
           close: 'Close',
           pending: 'Drawing the diagram…',
           failed: 'The diagram was not created',
+          fallback: 'Local preview unavailable; trying the web viewer.',
+          webPreview: 'Web preview',
+          localPreview: 'Preview locally',
+          csvPreview: 'Local CSV preview (simplified)',
           noUrl: 'No diagram link in the result.',
           multiple: '{index}/{total}',
           zoomIn: 'Zoom in',
           zoomOut: 'Zoom out',
           fit: 'Fit',
-          exportSvg: 'Export SVG',
           prevPage: 'Previous page',
           nextPage: 'Next page',
           pages: 'Pages',
@@ -109,16 +129,22 @@ window.__ModuleLoader__.load({
           frame: 'draw.io diagram preview',
           loading: 'Reading the diagram…',
           failed: 'This file holds no draw.io diagram to show.',
+          fallback: 'Local preview unavailable; trying the web viewer.',
+          webPreview: 'Web preview',
+          localPreview: 'Preview locally',
+          csvPreview: 'Local CSV preview (simplified)',
           hint: 'Use “Open with” in the toolbar to read it as text.',
-          edit: 'Open in browser',
+          edit: 'Open in web app',
           openDesktop: 'Open in desktop',
+          download: 'Download .drawio',
+          downloadSource: 'Download source',
+          openTo: 'Open with',
           opening: 'Opening…',
           opened: 'Opened',
           openFailed: 'Could not open',
           zoomIn: 'Zoom in',
           zoomOut: 'Zoom out',
           fit: 'Fit',
-          exportSvg: 'Export SVG',
           prevPage: 'Previous page',
           nextPage: 'Next page',
           pages: 'Pages',
@@ -162,8 +188,10 @@ window.__ModuleLoader__.load({
       return {
         title: () => fill('title'),
         subtitle: () => fill('subtitle'),
+        more: () => fill('more'),
         edit: () => fill('edit'),
         download: () => fill('download'),
+        downloadSource: () => fill('downloadSource'),
         openDesktop: () => fill('openDesktop'),
         opening: () => fill('opening'),
         opened: () => fill('opened'),
@@ -174,6 +202,10 @@ window.__ModuleLoader__.load({
         close: () => fill('close'),
         pending: () => fill('pending'),
         failed: () => fill('failed'),
+        fallback: () => fill('fallback'),
+        webPreview: () => fill('webPreview'),
+        localPreview: () => fill('localPreview'),
+        csvPreview: () => fill('csvPreview'),
         noUrl: () => fill('noUrl'),
         index: (index, total) => fill('multiple', { index: index + 1, total }),
         // Language-neutral: the size of the drawing on screen, one pixel per
@@ -182,9 +214,6 @@ window.__ModuleLoader__.load({
         zoomIn: () => fill('zoomIn'),
         zoomOut: () => fill('zoomOut'),
         fit: () => fill('fit'),
-        // The export control is an icon; this string is all a tooltip and a
-        // screen reader get, so it names the action as well as the file.
-        exportSvg: () => fill('exportSvg'),
         prevPage: () => fill('prevPage'),
         nextPage: () => fill('nextPage'),
         pages: () => fill('pages'),
@@ -198,9 +227,16 @@ window.__ModuleLoader__.load({
         frame: () => fill('frame'),
         loading: () => fill('loading'),
         failed: () => fill('failed'),
+        fallback: () => fill('fallback'),
+        webPreview: () => fill('webPreview'),
+        localPreview: () => fill('localPreview'),
+        csvPreview: () => fill('csvPreview'),
         hint: () => fill('hint'),
         edit: () => fill('edit'),
         openDesktop: () => fill('openDesktop'),
+        download: () => fill('download'),
+        downloadSource: () => fill('downloadSource'),
+        openTo: () => fill('openTo'),
         opening: () => fill('opening'),
         opened: () => fill('opened'),
         openFailed: () => fill('openFailed'),
@@ -208,7 +244,6 @@ window.__ModuleLoader__.load({
         zoomIn: () => fill('zoomIn'),
         zoomOut: () => fill('zoomOut'),
         fit: () => fill('fit'),
-        exportSvg: () => fill('exportSvg'),
         prevPage: () => fill('prevPage'),
         nextPage: () => fill('nextPage'),
         pages: () => fill('pages'),
@@ -247,7 +282,13 @@ window.__ModuleLoader__.load({
 
     function editorUrlOf(text) {
       const match = EDITOR_URL.exec(text)
-      return match ? match[0].replace(/[),.;:]+$/, '') : null
+      return match ? match[1].replace(/[),.;:]+$/, '') : null
+    }
+
+    function normalizedEditorBase(baseUrl) {
+      const text = typeof baseUrl === 'string' ? baseUrl.trim() : ''
+      const base = text === '' ? EDITOR_ORIGIN : text
+      return base.endsWith('/') ? base : base + '/'
     }
 
     // app.diagrams.net refuses framing (`frame-ancestors` limits it to Teams and
@@ -319,7 +360,7 @@ window.__ModuleLoader__.load({
      * The two destinations one document has: the framed read-only viewer, and
      * the editor a dense diagram is read in at full window width.
      */
-    async function drawioUrlsOfXml(xml) {
+    async function drawioUrlsOfXml(xml, editorBase) {
       const fragment = await fragmentOfXml(xml)
       if (fragment === null) return null
       const viewer = new URL(VIEWER_ORIGIN)
@@ -327,7 +368,7 @@ window.__ModuleLoader__.load({
       viewer.searchParams.set('nav', '1')
       viewer.searchParams.set('border', '16')
       viewer.hash = fragment
-      return { viewer: viewer.toString(), editor: EDITOR_ORIGIN + '#' + fragment }
+      return { viewer: viewer.toString(), editor: normalizedEditorBase(editorBase) + '#' + fragment }
     }
 
     // ------------------------------------------------------- turn projection --
@@ -399,27 +440,6 @@ window.__ModuleLoader__.load({
         fontSize: 12,
         color: 'var(--dsw-alias-label-secondary)',
       },
-      headActions: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 12,
-        flex: 'none',
-      },
-      // A text action, not a toolbar icon: the header has no 28px control row
-      // and the format is the point, so the label carries it.
-      headButton: {
-        appearance: 'none',
-        border: 0,
-        margin: 0,
-        padding: 0,
-        background: 'transparent',
-        color: 'var(--dsw-alias-brand-primary)',
-        font: 'inherit',
-        fontSize: 12,
-        lineHeight: 1,
-        whiteSpace: 'nowrap',
-        cursor: 'pointer',
-      },
       link: {
         color: 'var(--dsw-alias-brand-primary)',
         textDecoration: 'none',
@@ -443,6 +463,124 @@ window.__ModuleLoader__.load({
         textDecoration: 'none',
         flex: 'none',
         cursor: 'pointer',
+      },
+      // The icon-only form of a toolbar action: the row's own icon buttons are
+      // 28px squares, so the compact control matches one instead of taking the
+      // text action's padded box.
+      toolbarIcon: {
+        width: 28,
+        padding: 0,
+        justifyContent: 'center',
+      },
+      // The header's platform split buttons — open-with, and its own two states —
+      // are 24px outlined pills with a hairline divider. This control copies
+      // those metrics instead of inventing a second shape: the two sit side by
+      // side in one row, and a row of unlike controls reads as an accident.
+      splitControl: {
+        display: 'inline-flex',
+        alignItems: 'stretch',
+        boxSizing: 'border-box',
+        height: 24,
+        flex: 'none',
+        overflow: 'hidden',
+        border: '0.5px solid var(--dsw-alias-border-l4)',
+        borderRadius: 'var(--dsw-radius-sm)',
+      },
+      splitPrimary: {
+        appearance: 'none',
+        border: 0,
+        margin: 0,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 4,
+        minWidth: 24,
+        height: '100%',
+        padding: '3px 5px',
+        background: 'none',
+        color: 'var(--dsw-alias-label-primary)',
+        font: 'inherit',
+        fontSize: 11,
+        lineHeight: '16px',
+        whiteSpace: 'nowrap',
+        cursor: 'pointer',
+      },
+      splitCaret: {
+        appearance: 'none',
+        border: 0,
+        margin: 0,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minWidth: 24,
+        height: '100%',
+        padding: '3px 4px 3px 3px',
+        borderLeft: '0.5px solid var(--dsw-alias-border-l4)',
+        background: 'none',
+        color: 'var(--dsw-alias-label-secondary)',
+        cursor: 'pointer',
+      },
+      // Announced, never painted: a launch result changes a button's name, which
+      // a screen reader only reads on focus without a live region.
+      visuallyHidden: {
+        position: 'absolute',
+        width: 1,
+        height: 1,
+        margin: -1,
+        padding: 0,
+        overflow: 'hidden',
+        clip: 'rect(0 0 0 0)',
+        whiteSpace: 'nowrap',
+        border: 0,
+      },
+      // The action follows the host's own header order; it does not reorder a
+      // file name or the viewer selector that belong to another package.
+      headerSlot: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        flex: 'none',
+      },
+      // The overflow trigger in a diagram header or turn-panel row. Its ⋯ glyph
+      // is the one the Host's conversation header uses; the hit box matches
+      // the panel's other 22px icon controls.
+      overflowButton: {
+        appearance: 'none',
+        border: 0,
+        margin: 0,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 22,
+        height: 22,
+        padding: 0,
+        borderRadius: 6,
+        background: 'transparent',
+        color: 'var(--dsw-alias-label-secondary)',
+        font: 'inherit',
+        cursor: 'pointer',
+        flex: 'none',
+      },
+      actionMenu: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        flex: 'none',
+      },
+      // The launch result the old inline label used to carry. It stays for the
+      // same brief moment beside the icon-only trigger; failure also colours
+      // the words, because "did not open" must not live only in a tooltip.
+      actionStatus: {
+        color: 'var(--dsw-alias-label-secondary)',
+        fontSize: 11,
+        lineHeight: '16px',
+        whiteSpace: 'nowrap',
+      },
+      // Only while there is a word to show: the live region stays mounted (so
+      // a screen reader sees it change) but an empty one takes no gap.
+      actionStatusShown: {
+        marginRight: 6,
+      },
+      actionStatusError: {
+        color: 'var(--dsw-alias-state-error-primary)',
       },
       note: {
         padding: '0 12px 10px',
@@ -474,6 +612,29 @@ window.__ModuleLoader__.load({
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-word',
       },
+      fallbackLine: {
+        display: 'flex',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 8,
+        padding: '6px 12px',
+        borderTop: '1px solid var(--dsw-alias-border-l1)',
+        background: 'var(--dsw-alias-bg-layer-1)',
+        fontSize: 11,
+        lineHeight: 1.5,
+        color: 'var(--dsw-alias-label-secondary)',
+      },
+      inlineButton: {
+        appearance: 'none',
+        border: 0,
+        margin: 0,
+        padding: 0,
+        background: 'transparent',
+        color: 'var(--dsw-alias-brand-primary)',
+        font: 'inherit',
+        cursor: 'pointer',
+        textDecoration: 'underline',
+      },
     }
 
     // The viewer loads the whole diagram itself, so the frame never needs the
@@ -497,7 +658,9 @@ window.__ModuleLoader__.load({
     // keeping only its SVG — hands the canvas to this component: the surface is
     // exactly document × scale, so every corner of the drawing is a scroll
     // position and the frame is the only clipper.
-    const VIEWER_SCRIPT = 'https://viewer.diagrams.net/js/viewer-static.min.js'
+    // Served by the Host half from runtime/assets, so previews no longer need
+    // to download a script from viewer.diagrams.net into the DSH page.
+    const VIEWER_SCRIPT = '/drawio/assets/viewer-static.min.js'
     // The stage is the fixed box the viewer fits the document into. A large one
     // keeps the retained SVG detailed when a pane scales it down.
     const STAGE_WIDTH = 1600
@@ -576,19 +739,49 @@ window.__ModuleLoader__.load({
 
     // One answer per Client: whether the Host half can render and open files
     // with draw.io Desktop. A 404 (an older host without the routes) is a
-    // plain "no", not an error the preview should show.
+    // plain "no", not an error the preview should show. The answer also carries
+    // the configured editor base URL, which is useful even without Desktop.
     let desktopStatusPromise
+    // The last answer, kept beside the promise: switching the renderer remounts
+    // the toolbar action, and a hook that starts from "unknown" would paint one
+    // frame of the wrong shape (or of nothing) on every switch.
+    let desktopStatusValue
+    let desktopStatusAt = 0
+    function normalizedDesktopStatus(value) {
+      const status = value !== null && typeof value === 'object' ? value : {}
+      const result = {
+        available: status.available === true,
+        baseUrl: normalizedEditorBase(status.baseUrl),
+      }
+      if (typeof status.version === 'string') result.version = status.version
+      return result
+    }
     function desktopAvailable() {
       if (desktopStatusPromise === undefined) {
+        desktopStatusAt = Date.now()
         desktopStatusPromise = fetch(HOST_STATUS, { headers: { accept: 'application/json' } })
           .then(response => (response.ok ? response.json() : { available: false }))
-          .then(value => (value !== null && typeof value === 'object' && value.available === true
-            ? value
-            : { available: false }))
-          .catch(() => ({ available: false }))
-        void desktopStatusPromise.catch(() => { desktopStatusPromise = undefined })
+          .then(value => {
+            const status = normalizedDesktopStatus(value)
+            desktopStatusValue = status
+            return status
+          })
+          .catch(() => {
+            desktopStatusValue = normalizedDesktopStatus({ available: false })
+            return desktopStatusValue
+          })
       }
       return desktopStatusPromise
+    }
+
+    function refreshDesktopStatus() {
+      // Several slot entries listen to the same focus event. Coalesce that
+      // burst instead of starting one draw.io version probe per entry.
+      if (desktopStatusPromise !== undefined && Date.now() - desktopStatusAt < 2000) {
+        return desktopStatusPromise
+      }
+      desktopStatusPromise = undefined
+      return desktopAvailable()
     }
 
     /**
@@ -762,7 +955,7 @@ window.__ModuleLoader__.load({
      * That keeps these previews on the same surface as a document instead of
      * framing the viewer, which brought its own toolbar and its own scrolling.
      */
-    const MERMAID_SCRIPT = 'https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js'
+    const MERMAID_SCRIPT = '/drawio/assets/mermaid.min.js'
     let mermaidLoading
 
     /** Mermaid, initialised once for read-only rendering. */
@@ -818,6 +1011,15 @@ window.__ModuleLoader__.load({
       } catch {
         return data
       }
+    }
+
+    /** The source file inside a `create=` spec, with its natural extension. */
+    async function createSourceOf(spec) {
+      const text = await mermaidSourceOf(spec)
+      if (typeof text !== 'string' || text === '') return null
+      if (spec.type === 'mermaid') return { text, extension: 'mmd', type: spec.type }
+      if (spec.type === 'csv') return { text, extension: 'csv', type: spec.type }
+      return null
     }
 
     /** One Mermaid source rendered to a detached SVG at its natural size. */
@@ -876,31 +1078,40 @@ window.__ModuleLoader__.load({
     }
 
     /** One one-page document rendered to an SVG, or its loading/failure state. */
-    function useDiagramSvg(xml) {
+    function useDiagramSvg(xml, desktopReady) {
       const [rendered, setRendered] = React.useState({ kind: 'loading' })
       const source = typeof xml === 'string' ? xml : null
       React.useEffect(() => {
         let active = true
         setRendered({ kind: 'loading' })
         if (source === null) return undefined
-        void diagramSvgOf(source).then(
+        void (async () => {
+          // Desktop first: the installed draw.io engine is the primary renderer
+          // whenever it exists. The bundled viewer is the guaranteed fallback
+          // for a profile without Desktop (and for offline use).
+          const status = await desktopAvailable()
+          if (status.available) {
+            try {
+              return await hostDiagramSvgOf(source)
+            } catch {
+              // A broken Desktop install falls through to the bundled viewer.
+            }
+          }
+          return await diagramSvgOf(source)
+        })().then(
           result => { if (active) setRendered({ kind: 'ready', ...result }) },
-          () => {
-            // The viewer script is the fast path (online and cached). When it
-            // is blocked or unavailable, the Host can render the same page
-            // with the installed Desktop, which keeps the preview local.
-            void hostDiagramSvgOf(source).then(
-              result => { if (active) setRendered({ kind: 'ready', ...result }) },
-              () => { if (active) setRendered({ kind: 'failed' }) },
-            )
-          },
+          () => { if (active) setRendered({ kind: 'failed' }) },
         )
         return () => { active = false }
-      }, [source])
+      }, [source, desktopReady])
       return rendered
     }
 
-    /** The pages of one preview document, or its loading/failure state. */
+    /**
+     * The pages of one preview document, or its loading/failure state. A ready
+     * state keeps the complete source beside the split pages, so the toolbar's
+     * download saves the whole `.drawio` document rather than just one page.
+     */
     function useDiagramPages(xml, editorUrl) {
       const [pages, setPages] = React.useState({ kind: 'loading' })
       const source = typeof xml === 'string' ? xml : null
@@ -911,9 +1122,9 @@ window.__ModuleLoader__.load({
         void (async () => {
           const documentXml = source ?? (await xmlOfEditorUrl(address))
           if (documentXml === null) throw new Error('drawio: no document in this link')
-          return await pagesOfXml(documentXml)
+          return { pages: await pagesOfXml(documentXml), source: documentXml }
         })().then(
-          list => { if (active) setPages({ kind: 'ready', pages: list }) },
+          result => { if (active) setPages({ kind: 'ready', pages: result.pages, source: result.source }) },
           () => { if (active) setPages({ kind: 'failed' }) },
         )
         return () => { active = false }
@@ -925,13 +1136,13 @@ window.__ModuleLoader__.load({
     // diagonal arrow thins out and drifts off-baseline as soon as the browser
     // substitutes another face. One 14px box, one 1.4px stroke, and
     // `currentColor`, so a glyph follows whatever state its button is in.
-    function SvgIcon({ children, size = 14 }) {
+    function SvgIcon({ children, size = 14, viewBox = '0 0 14 14' }) {
       return h(
         'svg',
         {
           width: size,
           height: size,
-          viewBox: '0 0 14 14',
+          viewBox,
           fill: 'none',
           stroke: 'currentColor',
           strokeWidth: 1.4,
@@ -945,12 +1156,10 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // Neither a disk nor the word: a floppy says "save somewhere" and cannot say
-    // "SVG" at this size, and three letters of a format are a smudge. So the
-    // button says what it does — the drawing goes down into a file — which is
-    // the one thing a mark in a 16px box can carry. The format is in the title
-    // and the accessible name.
-    const ExportSvgIcon = () =>
+    // A down arrow into a tray: the drawing goes down into a file. The format
+    // belongs in the title and accessible name, not in a 16px mark; the same
+    // glyph serves the toolbar button and the ⋯ menu's download row.
+    const DownloadIcon = () =>
       h(
         SvgIcon,
         { size: 16 },
@@ -1104,7 +1313,7 @@ window.__ModuleLoader__.load({
      * `:focus-visible`, read at the moment focus lands: a pointer click then
      * gets hover feedback only, while Tab still paints a ring.
      */
-    function ToolButton({ label, onClick, children, style, ...rest }) {
+    function ToolButton({ label, onClick, children, style, buttonRef, ...rest }) {
       const [hovered, setHovered] = React.useState(false)
       const [pressed, setPressed] = React.useState(false)
       const [ring, setRing] = React.useState(false)
@@ -1117,6 +1326,7 @@ window.__ModuleLoader__.load({
         'button',
         {
           ...rest,
+          ref: buttonRef,
           type: 'button',
           title: label,
           'aria-label': label,
@@ -1168,7 +1378,7 @@ window.__ModuleLoader__.load({
      * size — 1:1 is the stage scale inverted, since the surface scales an SVG
      * the viewer already drew for its stage.
      */
-    function ZoomSurface({ rendered, style, labels, pagerInfo }) {
+    function ZoomSurface({ rendered, style, labels, pagerInfo, download }) {
       const frameRef = React.useRef(null)
       const surfaceRef = React.useRef(null)
       const viewRef = React.useRef({
@@ -1289,6 +1499,7 @@ window.__ModuleLoader__.load({
 
       const drag = React.useRef(null)
       const pagerRef = React.useRef(null)
+      const pagerButtonRef = React.useRef(null)
       const [listOpen, setListOpen] = React.useState(false)
       const pageIndex = pagerInfo === null || pagerInfo === undefined ? -1 : pagerInfo.index
 
@@ -1300,13 +1511,18 @@ window.__ModuleLoader__.load({
           const node = pagerRef.current
           if (node !== null && !node.contains(event.target)) setListOpen(false)
         }
-        const onKeyDown = event => { if (event.key === 'Escape') setListOpen(false) }
         document.addEventListener('pointerdown', onPointerDown, true)
-        document.addEventListener('keydown', onKeyDown)
         return () => {
           document.removeEventListener('pointerdown', onPointerDown, true)
-          document.removeEventListener('keydown', onKeyDown)
         }
+      }, [listOpen])
+      React.useEffect(() => {
+        if (!listOpen) return
+        const node = pagerRef.current
+        if (node === null) return
+        const selected = node.querySelector('button[role="option"][aria-selected="true"]')
+          ?? node.querySelector('button[role="option"]')
+        if (selected !== null) selected.focus()
       }, [listOpen])
       React.useEffect(() => { setListOpen(false) }, [pageIndex])
 
@@ -1359,6 +1575,36 @@ window.__ModuleLoader__.load({
         if (viewRef.current.mode === 'fit') actual()
         else fit()
       }
+      const onPagerKeyDown = event => {
+        if (!listOpen) return
+        const trigger = pagerButtonRef.current
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          setListOpen(false)
+          if (trigger !== null) trigger.focus()
+          return
+        }
+        if (event.key === 'Tab') {
+          event.preventDefault()
+          setListOpen(false)
+          if (trigger !== null) trigger.focus()
+          return
+        }
+        const node = pagerRef.current
+        if (node === null) return
+        const options = Array.from(node.querySelectorAll('button[role="option"]'))
+        if (options.length === 0) return
+        const current = options.indexOf(document.activeElement)
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+          event.preventDefault()
+          let next = current
+          if (event.key === 'Home') next = 0
+          else if (event.key === 'End') next = options.length - 1
+          else if (event.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % options.length
+          else next = current < 0 ? options.length - 1 : (current - 1 + options.length) % options.length
+          options[next].focus()
+        }
+      }
 
       // A one-page document has nothing to page: the control appears only when
       // the file holds more than one page, so a single-page preview stays bare.
@@ -1366,7 +1612,7 @@ window.__ModuleLoader__.load({
       // second entry point next to two steppers that already do the same thing.
       const pager = pagerInfo === null || pagerInfo === undefined
         ? null
-        : h('div', { ref: pagerRef, style: { ...zoomStyles.group, position: 'relative' } },
+        : h('div', { ref: pagerRef, style: { ...zoomStyles.group, position: 'relative' }, onKeyDown: onPagerKeyDown },
             h(ToolButton, { label: labels.prevPage(), onClick: pagerInfo.prev, style: { padding: 0 } }, h(ChevronLeft, {})),
             h(
               ToolButton,
@@ -1374,6 +1620,7 @@ window.__ModuleLoader__.load({
                 label: labels.pages(),
                 'aria-haspopup': 'listbox',
                 'aria-expanded': listOpen,
+                buttonRef: pagerButtonRef,
                 onClick: () => setListOpen(value => !value),
                 style: { gap: 3, padding: '0 5px' },
               },
@@ -1396,6 +1643,8 @@ window.__ModuleLoader__.load({
                         onClick: () => {
                           setListOpen(false)
                           pagerInfo.go(position)
+                          const trigger = pagerButtonRef.current
+                          if (trigger !== null) trigger.focus()
                         },
                         style: {
                           ...zoomStyles.listItem,
@@ -1411,46 +1660,24 @@ window.__ModuleLoader__.load({
               : null,
           )
 
-      // Export the drawing as it is on screen. The surface holds a live SVG at
-      // its natural size — the zoom is a CSS transform — so a clone with the
-      // width/height forced back is exactly the picture the user is looking at.
-      const surfaceSvg = () => {
-        const host = surfaceRef.current
-        const node = host === null ? null : host.querySelector('svg')
-        if (node === null) return null
-        const clone = node.cloneNode(true)
-        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
-        clone.setAttribute('width', String(rendered.width))
-        clone.setAttribute('height', String(rendered.height))
-        clone.removeAttribute('style')
-        return { clone, width: rendered.width, height: rendered.height }
-      }
-
-      const fileBase = () => {
-        const name = typeof labels.title === 'function' ? labels.title() : ''
-        return name === '' ? 'diagram' : name
-      }
-
-      const download = (blob, name) => {
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = name
-        link.rel = 'noopener'
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(url), 5000)
-      }
-
-      const exportSvg = () => {
-        const picked = surfaceSvg()
-        if (picked === null) return
-        const markup = '<?xml version="1.0" encoding="UTF-8"?>\n' +
-          new XMLSerializer().serializeToString(picked.clone)
-        download(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), fileBase() + '.svg')
-      }
-
-      const exportTools = h('div', { style: zoomStyles.group },
-        h(ToolButton, { label: labels.exportSvg(), onClick: exportSvg, style: { padding: 0 } }, h(ExportSvgIcon, {})),
+      // The toolbar's download is the same action as the ⋯ menu's: the whole
+      // original .drawio document for a document preview, or the Mermaid
+      // source when a #create= link has no document of its own.
+      const downloadReady = download !== undefined && download !== null && download.state === 'ready'
+      const downloadLabel = download !== undefined && download !== null && download.create
+        ? labels.downloadSource()
+        : labels.download()
+      const downloadTools = h('div', { style: zoomStyles.group },
+        h(
+          ToolButton,
+          {
+            label: downloadLabel,
+            onClick: () => { if (downloadReady) download.run() },
+            disabled: !downloadReady,
+            style: { padding: 0, ...(downloadReady ? null : { opacity: 0.45, cursor: 'default' }) },
+          },
+          h(DownloadIcon, {}),
+        ),
       )
 
       return h(
@@ -1471,7 +1698,7 @@ window.__ModuleLoader__.load({
         ),
         h('div', { style: zoomStyles.tools },
           pager,
-          exportTools,
+          downloadTools,
           h('div', { style: zoomStyles.group },
             h(ToolButton, { label: labels.zoomOut(), onClick: () => zoomBy(1 / 1.25), style: { padding: 0 } }, h(MinusIcon, {})),
             h(
@@ -1495,26 +1722,63 @@ window.__ModuleLoader__.load({
       // Three payloads reach this component: a document (a `.drawio` file, or a
       // `#R…` link), Mermaid source (`#create={"type":"mermaid"}`), and anything
       // else — CSV, above all — which only the viewer application can import.
+      const desktop = useDesktopStatus()
+      const online = useOnlineStatus()
+      const [preferLocal, setPreferLocal] = React.useState(false)
       const payload = React.useMemo(() => payloadOf(editorUrl), [editorUrl])
       const mermaid = payload !== null && payload.kind === 'create' && payload.spec.type === 'mermaid'
         ? payload.spec
         : null
-      const mermaidRendered = useMermaidSvg(mermaid)
+      const viewerUrl = typeof editorUrl === 'string' ? viewerUrlOf(editorUrl) : null
+      const publicEditor = desktop !== null &&
+        normalizedEditorBase(desktop.baseUrl) === 'https://app.diagrams.net/' &&
+        typeof editorUrl === 'string' && /^https?:\/\/app\.diagrams\.net\//i.test(editorUrl)
+      // With Desktop, the installed engine renders. Without Desktop but with the
+      // public web app reachable, the read-only web viewer is preferred. The
+      // bundled viewer (and a CSV table) is the offline guarantee.
+      const remoteMode = desktop !== null && desktop.available === false && online &&
+        !preferLocal && publicEditor && viewerUrl !== null
+      const localMode = desktop !== null && !remoteMode
       const selfRendered = typeof xml === 'string' || (payload !== null && payload.kind === 'document')
-      const pages = useDiagramPages(xml, selfRendered ? editorUrl : '')
+      const localXml = localMode && selfRendered ? xml : null
+      const mermaidRendered = useMermaidSvg(localMode ? mermaid : null)
+      const pages = useDiagramPages(localXml, localMode && selfRendered ? editorUrl : '')
+      // The toolbar downloads the document the preview was built from: the
+      // supplied file XML when there is one, otherwise the complete source the
+      // pages were split out of. A Mermaid link has no document, so its hook
+      // reads the original source instead.
+      const downloadXml = typeof xml === 'string' ? xml : pages.kind === 'ready' ? pages.source : undefined
+      const download = useDiagramDownload(localMode ? editorUrl : null, downloadXml)
       const [index, setIndex] = React.useState(0)
       const total = pages.kind === 'ready' ? pages.pages.length : 0
       const settled = total > 0 ? Math.min(index, total - 1) : 0
       const page = total > 0 ? pages.pages[settled] : null
-      const rendered = useDiagramSvg(page === null ? null : page.xml)
+      const rendered = useDiagramSvg(page === null ? null : page.xml, desktop === null ? null : desktop.available)
       // A new document starts at its first page rather than at the old index.
       React.useEffect(() => { setIndex(0) }, [pages])
+      if (desktop === null) {
+        return h('p', { style: { ...styles.previewLine, minHeight: 120 } }, status.loading)
+      }
+      if (remoteMode) {
+        return h(WebPreview, {
+          viewerUrl,
+          editorUrl,
+          title,
+          labels,
+          style,
+          onLocalPreview: () => setPreferLocal(true),
+        })
+      }
+      if (localMode && payload !== null && payload.kind === 'create' && payload.spec.type === 'csv') {
+        return h(CsvFallback, { editorUrl, labels, style })
+      }
       const active = mermaid === null ? rendered : mermaidRendered
       if (active.kind === 'ready') {
         return h(ZoomSurface, {
           rendered: active,
           style,
           labels,
+          download,
           // A Mermaid diagram is one drawing: it has no pages to page through.
           pagerInfo: mermaid === null && total > 1
             ? {
@@ -1535,9 +1799,9 @@ window.__ModuleLoader__.load({
         ? !selfRendered || pages.kind === 'failed' || rendered.kind === 'failed'
         : mermaidRendered.kind === 'failed'
       if (failed) {
-        const viewerUrl = typeof editorUrl === 'string' ? viewerUrlOf(editorUrl) : null
-        if (viewerUrl === null) return h('p', { style: styles.previewLine }, status.failed)
-        return h(FittedFrame, { src: viewerUrl, title, ...FRAME_PROPS, style: { height: '100%', minHeight: 240, ...style } })
+        const remoteAllowed = online && publicEditor && viewerUrl !== null && desktop.available === true
+        if (!remoteAllowed) return h('p', { style: styles.previewLine }, status.failed)
+        return h(PreviewFallback, { viewerUrl, editorUrl, title, labels, style })
       }
       return h('p', { style: { ...styles.previewLine, minHeight: 120 } }, status.loading)
     }
@@ -1642,19 +1906,169 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** The document behind a card, as a .drawio file the user can open. */
-    function downloadXmlFile(name, xml) {
-      const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
+    /**
+     * The last resort after both the bundled viewer and the Host's Desktop
+     * renderer failed. The external viewer may still work (for example when
+     * only the bundled script is blocked), but the user gets an explicit line
+     * and a browser link instead of a silent empty frame.
+     */
+    function PreviewFallback({ viewerUrl, editorUrl, title, labels, style }) {
+      const browser = typeof editorUrl === 'string' && editorUrl !== ''
+      return h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', minHeight: 240, ...style } },
+        h(
+          'div',
+          { style: { flex: 1, minHeight: 0, position: 'relative' } },
+          h(FittedFrame, { src: viewerUrl, title, ...FRAME_PROPS, style: { flex: 1, minHeight: 0 } }),
+        ),
+        h(
+          'div',
+          { style: styles.fallbackLine },
+          h('span', null, labels.fallback()),
+          browser
+            ? h('a', { href: editorUrl, target: '_blank', rel: 'noreferrer', style: styles.link }, labels.edit())
+            : null,
+        ),
+      )
+    }
+
+    /**
+     * The no-Desktop online path: the draw.io web viewer is the app's own
+     * renderer. A local button stays available for a blocked viewer or a
+     * network that disappears without the browser reporting it offline.
+     */
+    function WebPreview({ viewerUrl, editorUrl, title, labels, style, onLocalPreview }) {
+      return h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', minHeight: 240, ...style } },
+        h(
+          'div',
+          { style: { flex: 1, minHeight: 0, position: 'relative' } },
+          h(FittedFrame, { src: viewerUrl, title, ...FRAME_PROPS, style: { flex: 1, minHeight: 0 } }),
+        ),
+        h(
+          'div',
+          { style: styles.fallbackLine },
+          h('span', null, labels.webPreview()),
+          h('a', { href: editorUrl, target: '_blank', rel: 'noreferrer', style: styles.link }, labels.edit()),
+          h('button', { type: 'button', style: styles.inlineButton, onClick: onLocalPreview }, labels.localPreview()),
+        ),
+      )
+    }
+
+    function parseCsvRows(text) {
+      const rows = []
+      let row = []
+      let field = ''
+      let quoted = false
+      const source = String(text)
+      for (let index = 0; index < source.length; index += 1) {
+        const character = source[index]
+        if (quoted) {
+          if (character === '"') {
+            if (source[index + 1] === '"') {
+              field += '"'
+              index += 1
+            } else {
+              quoted = false
+            }
+          } else {
+            field += character
+          }
+        } else if (character === '"') {
+          quoted = true
+        } else if (character === ',') {
+          row.push(field)
+          field = ''
+        } else if (character === '\n' || character === '\r') {
+          if (character === '\r' && source[index + 1] === '\n') index += 1
+          row.push(field)
+          field = ''
+          if (row.some(cell => cell !== '')) rows.push(row)
+          row = []
+        } else {
+          field += character
+        }
+      }
+      row.push(field)
+      if (row.some(cell => cell !== '')) rows.push(row)
+      return rows
+    }
+
+    /** The offline last resort for a CSV create link: a simple local table. */
+    function CsvFallback({ editorUrl, labels, style }) {
+      const source = useCreateSource(editorUrl)
+      if (source === undefined) {
+        return h('p', { style: { ...styles.previewLine, minHeight: 120 } }, labels.loading())
+      }
+      if (source === null || source.extension !== 'csv') {
+        return h('p', { style: styles.previewLine }, labels.failed())
+      }
+      const rows = parseCsvRows(source.text)
+        .filter(row => row.length > 0 && !/^#/.test(row[0] ?? ''))
+        .slice(0, 80)
+        .map(row => row.slice(0, 12))
+      if (rows.length === 0) return h('p', { style: styles.previewLine }, labels.failed())
+      return h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', minHeight: 240, ...style } },
+        h('div', { style: styles.fallbackLine }, h('span', null, labels.csvPreview())),
+        h(
+          'div',
+          { style: { flex: 1, minHeight: 0, overflow: 'auto', padding: 12 } },
+          h(
+            'table',
+            { style: { borderCollapse: 'collapse', fontSize: 12, color: 'var(--dsw-alias-label-primary)' } },
+            h(
+              'tbody',
+              null,
+              rows.map((row, rowIndex) =>
+                h(
+                  'tr',
+                  { key: rowIndex },
+                  row.map((cell, cellIndex) =>
+                    h(
+                      'td',
+                      {
+                        key: cellIndex,
+                        style: {
+                          border: '1px solid var(--dsw-alias-border-l1)',
+                          padding: '4px 6px',
+                          background: rowIndex === 0 ? 'var(--dsw-alias-bg-layer-2)' : 'transparent',
+                          fontWeight: rowIndex === 0 ? 600 : 400,
+                          whiteSpace: 'pre-wrap',
+                          verticalAlign: 'top',
+                          maxWidth: 260,
+                        },
+                      },
+                      cell,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      )
+    }
+
+    function downloadText(name, text, type) {
+      const blob = new Blob([text], { type })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
       link.download = name
       link.rel = 'noopener'
-      document.body.appendChild(link)
       link.click()
       link.remove()
       // The click starts the download; the blob can go shortly after.
       setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+
+    /** The document behind a card, as a .drawio file the user can open. */
+    function downloadXmlFile(name, xml) {
+      downloadText(name, xml, 'application/xml;charset=utf-8')
     }
 
     /** One inflate per card, shared by its download and desktop actions. */
@@ -1676,40 +2090,106 @@ window.__ModuleLoader__.load({
       return xml
     }
 
-    function useDesktopStatus() {
-      const [status, setStatus] = React.useState(null)
+    /** The source behind a Mermaid or CSV `create=` link, or null. */
+    function useCreateSource(editorUrl) {
+      const [source, setSource] = React.useState(undefined)
       React.useEffect(() => {
+        const payload = payloadOf(editorUrl)
+        if (payload === null || payload.kind !== 'create') {
+          setSource(null)
+          return
+        }
+        setSource(undefined)
         let active = true
-        void desktopAvailable().then(
-          value => { if (active) setStatus(value) },
-          () => { if (active) setStatus({ available: false }) },
+        void createSourceOf(payload.spec).then(
+          value => { if (active) setSource(value) },
+          () => { if (active) setSource(null) },
         )
         return () => { active = false }
+      }, [editorUrl])
+      return source
+    }
+
+    function useDesktopStatus() {
+      // A resolved answer is the initial state, so a remount does not start from
+      // "unknown": only the first mount in a page waits for the Host.
+      const [status, setStatus] = React.useState(desktopStatusValue ?? null)
+      React.useEffect(() => {
+        let active = true
+        const update = () => {
+          void refreshDesktopStatus().then(
+            value => { if (active) setStatus(value) },
+            () => { if (active) setStatus(normalizedDesktopStatus({ available: false })) },
+          )
+        }
+        update()
+        const onVisibility = () => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'visible') update()
+        }
+        window.addEventListener('focus', update)
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility)
+        return () => {
+          active = false
+          window.removeEventListener('focus', update)
+          if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility)
+        }
       }, [])
       return status
     }
 
-    function DownloadButton({ xml, labels }) {
-      if (xml === null) return null
-      if (xml === undefined) {
-        // Reserve the label's width while the fragment is inflated, so the
-        // Edit link beside it does not jump once the action appears.
-        return h('span', { style: { ...styles.headButton, visibility: 'hidden' }, 'aria-hidden': 'true' }, labels.download())
-      }
-      return h(
-        'button',
-        {
-          type: 'button',
-          style: styles.headButton,
-          title: labels.download(),
-          'aria-label': labels.download(),
-          onClick: () => downloadXmlFile('diagram.drawio', xml),
-        },
-        labels.download(),
-      )
+    function useOnlineStatus() {
+      const read = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false)
+      const [online, setOnline] = React.useState(read)
+      React.useEffect(() => {
+        const update = () => setOnline(read())
+        window.addEventListener('online', update)
+        window.addEventListener('offline', update)
+        update()
+        return () => {
+          window.removeEventListener('online', update)
+          window.removeEventListener('offline', update)
+        }
+      }, [])
+      return online
     }
 
-    function OpenDesktopButton({ xml, labels }) {
+    /**
+     * The download behind one link. A `#R` document saves its inflated XML as
+     * `.drawio`; a `#create=` link saves the Mermaid/CSV source it was built
+     * from. `state` is "pending" while the fragment decodes, "none" when the
+     * link carries nothing downloadable, and "ready" once `run` can save it.
+     */
+    function useDiagramDownload(editorUrl, xml) {
+      const payload = payloadOf(editorUrl)
+      const create = payload !== null && payload.kind === 'create'
+      // The hook stays unconditional: for a link it does not own it settles on
+      // null immediately.
+      const source = useCreateSource(editorUrl)
+      if (create) {
+        if (source === undefined) return { create: true, state: 'pending' }
+        if (source === null) return { create: true, state: 'none' }
+        const type = source.extension === 'csv' ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8'
+        return {
+          create: true,
+          state: 'ready',
+          run: () => downloadText('diagram.' + source.extension, source.text, type),
+        }
+      }
+      if (xml === undefined) return { create: false, state: 'pending' }
+      if (xml === null) return { create: false, state: 'none' }
+      return {
+        create: false,
+        state: 'ready',
+        run: () => downloadXmlFile('diagram.drawio', xml),
+      }
+    }
+
+    /**
+     * Launch a document in draw.io Desktop through the Host. A successful POST
+     * means the application was handed the file, so "opened" is a dispatch;
+     * either result label shows briefly and then returns to idle.
+     */
+    function useOpenDesktopXml(xml) {
       const status = useDesktopStatus()
       const [phase, setPhase] = React.useState('idle')
       const [reason, setReason] = React.useState('')
@@ -1718,15 +2198,9 @@ window.__ModuleLoader__.load({
         const timer = setTimeout(() => setPhase('idle'), phase === 'opened' ? 1500 : 3000)
         return () => clearTimeout(timer)
       }, [phase])
-      if (status === null || status.available !== true || typeof xml !== 'string') return null
-      const label = phase === 'opening'
-        ? labels.opening()
-        : phase === 'opened'
-          ? labels.opened()
-          : phase === 'failed'
-            ? labels.openFailed()
-            : labels.openDesktop()
-      const open = async () => {
+      const available = status !== null && status.available === true && typeof xml === 'string'
+      const open = React.useCallback(async () => {
+        if (typeof xml !== 'string') return
         setPhase('opening')
         setReason('')
         try {
@@ -1750,31 +2224,8 @@ window.__ModuleLoader__.load({
           setReason(error instanceof Error ? error.message : String(error))
           setPhase('failed')
         }
-      }
-      return h(
-        'button',
-        {
-          type: 'button',
-          style: { ...styles.headButton, cursor: phase === 'opening' ? 'default' : 'pointer' },
-          title: phase === 'failed' ? reason : labels.openDesktop(),
-          'aria-label': label,
-          'aria-busy': phase === 'opening',
-          disabled: phase === 'opening',
-          onClick: open,
-        },
-        label,
-      )
-    }
-
-    function CardActions({ editorUrl, labels }) {
-      const xml = useDocumentXml(editorUrl)
-      return h(
-        'div',
-        { style: styles.headActions },
-        h(DownloadButton, { xml, labels }),
-        h(OpenDesktopButton, { xml, labels }),
-        h('a', { href: editorUrl, target: '_blank', rel: 'noreferrer', style: styles.link }, labels.edit(), ' ↗'),
-      )
+      }, [xml])
+      return { available, phase, reason, open }
     }
 
     function Header({ editorUrl, labels }) {
@@ -1782,7 +2233,7 @@ window.__ModuleLoader__.load({
         'div',
         { style: styles.head },
         h('span', null, labels.title()),
-        editorUrl ? h(CardActions, { editorUrl, labels }) : null,
+        editorUrl ? h(DiagramActionsMenu, { editorUrl, labels }) : null,
       )
     }
 
@@ -1844,7 +2295,41 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M5.5 2.5 H11.5 V8.5' }),
         h('path', { d: 'M11.5 2.5 L2.5 11.5' }),
       )
+    // The two open destinations are editors on different machines: a monitor
+    // for the installed application, a globe for the web one. A word would not
+    // fit a 14px column, and the row's text already names it.
+    const MonitorIcon = () =>
+      h(
+        SvgIcon,
+        {},
+        h('path', { d: 'M2.5 3.5 H11.5 V9.5 H2.5 Z' }),
+        h('path', { d: 'M7 9.5 V11.5' }),
+        h('path', { d: 'M5.5 11.5 H8.5' }),
+      )
+    const GlobeIcon = () =>
+      h(
+        SvgIcon,
+        {},
+        h('path', { d: 'M7 2.5 A4.5 4.5 0 1 0 7 11.5 A4.5 4.5 0 1 0 7 2.5' }),
+        h('path', { d: 'M2.5 7 H11.5' }),
+        h('path', { d: 'M7 2.5 C4.6 4.3 4.6 9.7 7 11.5 C9.4 9.7 9.4 4.3 7 2.5' }),
+      )
+    // A launch that succeeded says so in place of the destination it just used,
+    // so the confirmation costs no width in a row that is otherwise icon-only.
+    const CheckIcon = () => h(SvgIcon, {}, h('path', { d: 'M3 7.5 L5.7 10.2 L11 4.6' }))
     const CloseIcon = () => h(SvgIcon, {}, h('path', { d: 'M3.5 3.5 L10.5 10.5' }), h('path', { d: 'M10.5 3.5 L3.5 10.5' }))
+    // The Host conversation header's own `IconEllipsisOutlineRegular` geometry:
+    // three 1px-radius dots at x = 3/8/13 in a 16px box. Drawn rather than
+    // typed: a font ellipsis changes spacing and weight with the surrounding
+    // face and stops reading as the same control.
+    const MoreIcon = () =>
+      h(
+        SvgIcon,
+        { size: 14, viewBox: '0 0 16 16' },
+        h('circle', { cx: 3, cy: 8, r: 1, fill: 'currentColor', stroke: 'none' }),
+        h('circle', { cx: 8, cy: 8, r: 1, fill: 'currentColor', stroke: 'none' }),
+        h('circle', { cx: 13, cy: 8, r: 1, fill: 'currentColor', stroke: 'none' }),
+      )
 
     const barStyles = {
       row: {
@@ -1885,22 +2370,38 @@ window.__ModuleLoader__.load({
         borderRadius: 6,
       },
       body: { borderTop: '1px solid var(--dsw-alias-border-l1)' },
+      // The layer still spans the viewport so it blocks background clicks. Its
+      // painted mask starts below the Desktop caption, matching the host modal
+      // layer and leaving the native window controls on their own strip.
       scrim: {
         position: 'fixed',
         inset: 0,
         zIndex: 2147483000,
-        background: 'rgba(0,0,0,0.55)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 20,
+        // `--dsh-frame-overlay-top` is the host's viewport inset: 60px on
+        // Windows Desktop (40px caption + 20px), 68px on macOS, and 20px in
+        // native fullscreen. Keeping the minimum at 24px matches host dialogs
+        // and plain web shells, where the variable is absent.
+        paddingTop: 'max(24px, var(--dsh-frame-overlay-top, 24px))',
+        paddingRight: 'clamp(24px, 3vw, 64px)',
+        paddingBottom: 'clamp(24px, 3vw, 64px)',
+        paddingLeft: 'clamp(24px, 3vw, 64px)',
       },
-      // The dialog is where a diagram is actually read, so it takes nearly the
-      // whole window: the padded scrim is its only margin and the flex item
-      // fills that box exactly. 100vw minus a padding would overflow a window
-      // whose scrollbar already eats part of the viewport; 100% of the padded
-      // scrim cannot.
+      mask: {
+        position: 'absolute',
+        inset: 'var(--dsh-frame-chrome-top, 0px) 0 0',
+        background: 'var(--dsw-alias-bg-mask-3)',
+      },
+      // The dialog is where a diagram is actually read, so it fills the padded
+      // scrim. At 1920px that leaves roughly 58px at either side and below the
+      // header while keeping its close control clear of the Desktop caption
+      // buttons. 100% of the padded scrim also avoids the scrollbar overflow
+      // that a 100vw calculation would introduce.
       modal: {
+        position: 'relative',
+        zIndex: 1,
         width: '100%',
         height: '100%',
         maxWidth: 2600,
@@ -1917,13 +2418,50 @@ window.__ModuleLoader__.load({
     function DiagramPanel({ diagram, index, total, labels }) {
       const [open, setOpen] = React.useState(false)
       const [modal, setModal] = React.useState(false)
-      const xml = useDocumentXml(diagram.editorUrl)
+      const dialogRef = React.useRef(null)
+      const closeButtonRef = React.useRef(null)
 
       React.useEffect(() => {
         if (!modal) return
-        const onKey = event => { if (event.key === 'Escape') setModal(false) }
+        const previouslyFocused = document.activeElement
+        if (closeButtonRef.current !== null) closeButtonRef.current.focus()
+        const onKey = event => {
+          if (event.key === 'Escape') {
+            setModal(false)
+            return
+          }
+          if (event.key !== 'Tab') return
+          const dialog = dialogRef.current
+          if (dialog === null) return
+          const focusable = Array.from(dialog.querySelectorAll(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          )).filter(element => element.offsetParent !== null)
+          if (focusable.length === 0) {
+            event.preventDefault()
+            dialog.focus()
+            return
+          }
+          const first = focusable[0]
+          const last = focusable[focusable.length - 1]
+          const active = document.activeElement
+          if (!dialog.contains(active)) {
+            event.preventDefault()
+            first.focus()
+          } else if (event.shiftKey && active === first) {
+            event.preventDefault()
+            last.focus()
+          } else if (!event.shiftKey && active === last) {
+            event.preventDefault()
+            first.focus()
+          }
+        }
         window.addEventListener('keydown', onKey)
-        return () => window.removeEventListener('keydown', onKey)
+        return () => {
+          window.removeEventListener('keydown', onKey)
+          if (previouslyFocused !== null && typeof previouslyFocused.focus === 'function' && previouslyFocused.isConnected) {
+            previouslyFocused.focus()
+          }
+        }
       }, [modal])
 
       const title = total > 1 ? `${labels.title()} ${labels.index(index, total)}` : labels.title()
@@ -1938,9 +2476,6 @@ window.__ModuleLoader__.load({
           h('span', null, title),
           h('span', { style: barStyles.subtitle }, labels.subtitle()),
         ),
-        h(DownloadButton, { xml, labels }),
-        h(OpenDesktopButton, { xml, labels }),
-        h('a', { href: diagram.editorUrl, target: '_blank', rel: 'noreferrer', style: styles.link }, labels.edit()),
         h(
           'button',
           {
@@ -1964,6 +2499,7 @@ window.__ModuleLoader__.load({
           },
           h(open ? ChevronUp : ChevronDown, {}),
         ),
+        h(DiagramActionsMenu, { editorUrl: diagram.editorUrl, labels }),
       )
 
       return h(
@@ -1987,13 +2523,16 @@ window.__ModuleLoader__.load({
           ? h(
               'div',
               { style: barStyles.scrim, onClick: () => setModal(false) },
+              h('div', { style: barStyles.mask, 'aria-hidden': true }),
               h(
                 'div',
                 {
                   style: barStyles.modal,
+                  ref: dialogRef,
                   role: 'dialog',
                   'aria-modal': 'true',
                   'aria-label': title,
+                  tabIndex: -1,
                   onClick: event => event.stopPropagation(),
                 },
                 h(
@@ -2005,6 +2544,7 @@ window.__ModuleLoader__.load({
                     {
                       type: 'button',
                       style: barStyles.iconButton,
+                      ref: closeButtonRef,
                       onClick: () => setModal(false),
                       'aria-label': labels.close(),
                       title: labels.close(),
@@ -2058,6 +2598,7 @@ window.__ModuleLoader__.load({
         return diagramXmlOf(new TextDecoder().decode(content.data))
       }, [content])
       const [built, setBuilt] = React.useState(undefined)
+      const status = useDesktopStatus()
 
       React.useEffect(() => {
         if (xml === undefined) {
@@ -2068,13 +2609,14 @@ window.__ModuleLoader__.load({
           setBuilt({ xml: null, url: null })
           return
         }
+        if (status === null) return
         let active = true
-        void drawioUrlsOfXml(xml).then(
+        void drawioUrlsOfXml(xml, status.baseUrl).then(
           urls => { if (active) setBuilt({ xml, url: urls === null ? null : urls.viewer, editor: urls === null ? null : urls.editor }) },
           () => { if (active) setBuilt({ xml, url: null, editor: null }) },
         )
         return () => { active = false }
-      }, [xml])
+      }, [xml, status === null ? null : status.baseUrl])
 
       if (xml === undefined) return null
       const name = fileNameOf(props && props.resourceAddress)
@@ -2102,29 +2644,23 @@ window.__ModuleLoader__.load({
       })
     }
 
-    // The framed viewer shows the whole page at the Sidebar's width, so a dense
-    // diagram is read in the editor instead of squeezed into the pane. Same
-    // destination and same fragment as the conversation card's own button.
-    function OpenFileDesktopButton({ address, labels }) {
-      const status = useDesktopStatus()
+    /**
+     * One desktop launch, shared by the labelled action and the menu row that
+     * repeats it: the Host answers after spawning, so "opened" is a dispatch,
+     * and the label falls back to the action after a moment either way.
+     * @param address - the file's `dsh-resource://` address, or anything else
+     * when the tab has none yet (the action then does nothing).
+     */
+    function useDesktopOpen(address) {
       const [phase, setPhase] = React.useState('idle')
       const [reason, setReason] = React.useState('')
-      const [hovered, setHovered] = React.useState(false)
-      const [focused, setFocused] = React.useState(false)
       React.useEffect(() => {
         if (phase !== 'opened' && phase !== 'failed') return undefined
         const timer = setTimeout(() => setPhase('idle'), phase === 'opened' ? 1500 : 3000)
         return () => clearTimeout(timer)
       }, [phase])
-      if (status === null || status.available !== true || typeof address !== 'string') return null
-      const label = phase === 'opening'
-        ? labels.opening()
-        : phase === 'opened'
-          ? labels.opened()
-          : phase === 'failed'
-            ? labels.openFailed()
-            : labels.openDesktop()
-      const open = async () => {
+      const open = React.useCallback(async () => {
+        if (typeof address !== 'string') return
         setPhase('opening')
         setReason('')
         try {
@@ -2148,84 +2684,537 @@ window.__ModuleLoader__.load({
           setReason(error instanceof Error ? error.message : String(error))
           setPhase('failed')
         }
-      }
+      }, [address])
+      return { phase, reason, open }
+    }
+
+    /** The label one launch phase shows, before the action it stands for. */
+    function openPhaseLabel(phase, labels) {
+      if (phase === 'opening') return labels.opening()
+      if (phase === 'opened') return labels.opened()
+      if (phase === 'failed') return labels.openFailed()
+      return labels.openDesktop()
+    }
+
+    /**
+     * The browser editor for this diagram: the same fragment destination as the
+     * card's own link, so it needs nothing installed. Compact when the desktop
+     * action stands beside it — one row carries one label, and the second
+     * control says what the arrow already says.
+     */
+    function BrowserOpenAction({ href, labels, compact }) {
+      const [hovered, setHovered] = React.useState(false)
+      const [focused, setFocused] = React.useState(false)
       return h(
-        'button',
+        'a',
         {
-          type: 'button',
+          href,
+          target: '_blank',
+          rel: 'noreferrer',
+          title: labels.edit(),
+          'aria-label': labels.edit(),
+          // Keyboard focus gets the same surface a pointer gets on hover, so the
+          // control is findable without reaching for the mouse.
           style: {
             ...styles.toolbarAction,
-            appearance: 'none',
-            border: 0,
-            font: 'inherit',
-            fontSize: 12,
+            ...(compact === true ? styles.toolbarIcon : null),
             background: hovered || focused ? 'var(--dsw-alias-interactive-bg-hover)' : 'transparent',
-            cursor: phase === 'opening' ? 'default' : 'pointer',
           },
-          title: phase === 'failed' ? reason : labels.openDesktop(),
-          'aria-label': label,
-          'aria-busy': phase === 'opening',
-          disabled: phase === 'opening',
           onMouseEnter: () => setHovered(true),
           onMouseLeave: () => setHovered(false),
           onFocus: () => setFocused(true),
           onBlur: () => setFocused(false),
-          onClick: open,
         },
-        label,
+        compact === true ? null : labels.edit(),
+        h(ExternalIcon, {}),
       )
     }
 
+    const menuStyles = {
+      panel: {
+        position: 'fixed',
+        zIndex: 10000,
+        minWidth: 140,
+        maxWidth: 260,
+        padding: 4,
+        boxSizing: 'border-box',
+        background: 'var(--dsw-alias-bg-layer-1)',
+        border: '1px solid var(--dsw-alias-border-l2)',
+        borderRadius: 'var(--dsw-radius-sm)',
+        boxShadow: 'var(--dsw-elevation-prominent)',
+        color: 'var(--dsw-alias-label-primary)',
+        fontSize: 12,
+      },
+      label: {
+        padding: '4px 8px',
+        color: 'var(--dsw-alias-label-secondary)',
+        fontSize: 11,
+        lineHeight: '16px',
+      },
+      item: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        width: '100%',
+        boxSizing: 'border-box',
+        border: 0,
+        borderRadius: 4,
+        padding: '5px 8px',
+        background: 'transparent',
+        color: 'var(--dsw-alias-label-primary)',
+        font: 'inherit',
+        fontSize: 12,
+        lineHeight: '18px',
+        textAlign: 'left',
+        cursor: 'pointer',
+      },
+      itemHover: {
+        background: 'var(--dsw-alias-interactive-bg-hover)',
+      },
+      itemDisabled: {
+        color: 'var(--dsw-alias-label-secondary)',
+        opacity: 0.6,
+        cursor: 'default',
+      },
+      // One icon column, so the text of every row starts at the same x even
+      // when a glyph is drawn at 14px beside one at 16px.
+      icon: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 16,
+        height: 16,
+        flex: 'none',
+      },
+    }
+
+    /**
+     * A small local menu. DSH's Client best practices forbid loading another
+     * Harness Client package as a module, so this control owns its placement,
+     * keyboard walk and focus return instead of depending on the platform
+     * Menu primitive.
+     */
+    function Menu({ open, anchor, items, onClose, onSelect, align = 'start', ariaLabel }) {
+      const anchorRef = React.useRef(null)
+      const menuRef = React.useRef(null)
+      const restoreRef = React.useRef(null)
+      const [position, setPosition] = React.useState(null)
+      const [hot, setHot] = React.useState(null)
+      const anchorElement = React.isValidElement(anchor)
+        ? React.cloneElement(anchor, {
+            ref: node => {
+              anchorRef.current = node
+            },
+          })
+        : anchor
+
+      const restoreFocus = () => {
+        const target = restoreRef.current
+        if (target !== null && typeof target.focus === 'function' && target.isConnected) target.focus()
+      }
+
+      React.useEffect(() => {
+        if (!open) return undefined
+        restoreRef.current = document.activeElement
+        const frame = window.requestAnimationFrame(() => {
+          const first = menuRef.current === null ? null : menuRef.current.querySelector('button[role="menuitem"]:not([disabled])')
+          if (first !== null) first.focus()
+        })
+        return () => {
+          window.cancelAnimationFrame(frame)
+        }
+      }, [open])
+
+      React.useLayoutEffect(() => {
+        if (!open) {
+          setPosition(null)
+          return
+        }
+        const node = anchorRef.current
+        const menu = menuRef.current
+        if (node === null || menu === null) return
+        const box = node.getBoundingClientRect()
+        const size = menu.getBoundingClientRect()
+        let left = align === 'end' ? box.right - size.width : box.left
+        left = Math.max(8, Math.min(left, window.innerWidth - size.width - 8))
+        let top = box.bottom + 4
+        if (top + size.height > window.innerHeight - 8) {
+          top = Math.max(8, box.top - size.height - 4)
+        }
+        setPosition({ top, left })
+      }, [open, align])
+
+      React.useEffect(() => {
+        if (!open) return undefined
+        const onPointerDown = event => {
+          const node = menuRef.current
+          const anchorNode = anchorRef.current
+          if (node !== null && node.contains(event.target)) return
+          if (anchorNode !== null && anchorNode.contains(event.target)) return
+          onClose()
+        }
+        const onScroll = () => onClose()
+        const onResize = () => onClose()
+        document.addEventListener('pointerdown', onPointerDown, true)
+        window.addEventListener('scroll', onScroll, true)
+        window.addEventListener('resize', onResize)
+        return () => {
+          document.removeEventListener('pointerdown', onPointerDown, true)
+          window.removeEventListener('scroll', onScroll, true)
+          window.removeEventListener('resize', onResize)
+        }
+      }, [open, onClose])
+
+      const onKeyDown = event => {
+        const node = menuRef.current
+        if (node === null) return
+        const buttons = Array.from(node.querySelectorAll('button[role="menuitem"]:not([disabled])'))
+        const current = buttons.indexOf(document.activeElement)
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          onClose()
+          restoreFocus()
+          return
+        }
+        if (event.key === 'Tab') {
+          // Dismiss on Tab but leave its default action alone: focus is put
+          // back on the trigger first, so the browser advances from there to
+          // the next (or previous) tabbable control in one key press.
+          onClose()
+          restoreFocus()
+          return
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+          if (buttons.length === 0) return
+          event.preventDefault()
+          let next = current
+          if (event.key === 'Home') next = 0
+          else if (event.key === 'End') next = buttons.length - 1
+          else if (event.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % buttons.length
+          else next = current < 0 ? buttons.length - 1 : (current - 1 + buttons.length) % buttons.length
+          buttons[next].focus()
+        }
+      }
+
+      if (!open) return anchorElement
+
+      return h(
+        React.Fragment,
+        null,
+        anchorElement,
+        h(
+          'div',
+          {
+            ref: menuRef,
+            role: 'menu',
+            'aria-label': ariaLabel,
+            style: {
+              ...menuStyles.panel,
+              top: position === null ? 0 : position.top,
+              left: position === null ? 0 : position.left,
+              visibility: position === null ? 'hidden' : 'visible',
+            },
+            onKeyDown,
+          },
+          items.map((item, index) => {
+            if (item.type === 'label') {
+              return h('div', { key: item.id ?? 'label-' + index, role: 'presentation', style: menuStyles.label }, item.text)
+            }
+            const disabled = item.disabled === true
+            return h(
+              'button',
+              {
+                key: item.id ?? index,
+                type: 'button',
+                role: 'menuitem',
+                ...(disabled ? { disabled: true, 'aria-disabled': 'true' } : null),
+                ...(typeof item.title === 'string' && item.title !== '' ? { title: item.title } : null),
+                style: {
+                  ...menuStyles.item,
+                  ...(disabled ? menuStyles.itemDisabled : hot === item.id ? menuStyles.itemHover : null),
+                },
+                onMouseEnter: () => { if (!disabled) setHot(item.id) },
+                onMouseLeave: () => setHot(null),
+                onFocus: () => { if (!disabled) setHot(item.id) },
+                onBlur: () => setHot(null),
+                onClick: () => {
+                  if (disabled) return
+                  const target = restoreRef.current
+                  onSelect(item.id)
+                  if (target !== null && typeof target.focus === 'function' && target.isConnected) target.focus()
+                },
+              },
+              h('span', { style: menuStyles.icon, 'aria-hidden': 'true' }, item.icon ?? null),
+              h('span', null, item.label),
+            )
+          }),
+        ),
+      )
+    }
+
+    /**
+     * The one ⋯ trigger for a diagram's three actions: save the document,
+     * open it in draw.io Desktop when the Host has it, and open it in the web
+     * app. The trigger copies the Host conversation header's overflow glyph;
+     * the rows keep the monitor/globe glyphs from the Sidebar's "open with"
+     * menu, and download uses the toolbar's down-into-a-file glyph.
+     */
+    function DiagramActionsMenu({ editorUrl, labels }) {
+      const xml = useDocumentXml(editorUrl)
+      const download = useDiagramDownload(editorUrl, xml)
+      const desktop = useOpenDesktopXml(xml)
+      const [menuOpen, setMenuOpen] = React.useState(false)
+      const [hot, setHot] = React.useState(false)
+
+      const items = []
+      if (download.state !== 'none') {
+        items.push({
+          id: 'download',
+          label: download.create ? labels.downloadSource() : labels.download(),
+          icon: h(DownloadIcon, {}),
+          disabled: download.state === 'pending',
+        })
+      }
+      if (desktop.available) {
+        items.push({
+          id: 'desktop',
+          label: openPhaseLabel(desktop.phase, labels),
+          icon: h(desktop.phase === 'opened' ? CheckIcon : MonitorIcon, {}),
+          disabled: desktop.phase === 'opening',
+          ...(desktop.phase === 'failed' && desktop.reason !== '' ? { title: desktop.reason } : null),
+        })
+      }
+      items.push({ id: 'browser', label: labels.edit(), icon: h(GlobeIcon, {}) })
+
+      const select = id => {
+        setMenuOpen(false)
+        if (id === 'download') {
+          if (download.state === 'ready') download.run()
+          return
+        }
+        if (id === 'desktop') {
+          void desktop.open()
+          return
+        }
+        // A row activation is the gesture a popup blocker asks for.
+        if (id === 'browser') window.open(editorUrl, '_blank', 'noopener,noreferrer')
+      }
+
+      const failed = desktop.phase === 'failed'
+      const status = desktop.phase === 'idle' ? '' : openPhaseLabel(desktop.phase, labels)
+      const trigger = h(
+        'button',
+        {
+          type: 'button',
+          style: {
+            ...styles.overflowButton,
+            background: menuOpen || hot ? 'var(--dsw-alias-interactive-bg-hover)' : 'transparent',
+          },
+          title: failed && desktop.reason !== '' ? desktop.reason : labels.more(),
+          'aria-label': labels.more(),
+          'aria-haspopup': 'menu',
+          'aria-expanded': menuOpen ? 'true' : 'false',
+          onMouseEnter: () => setHot(true),
+          onMouseLeave: () => setHot(false),
+          onFocus: () => setHot(true),
+          onBlur: () => setHot(false),
+          onClick: () => setMenuOpen(value => !value),
+        },
+        h(MoreIcon, {}),
+      )
+
+      return h(
+        'span',
+        { style: styles.actionMenu },
+        // The launch result the old inline label carried. Keeping the live
+        // region mounted means a screen reader hears the same three states;
+        // failure colours the words instead of hiding them in a tooltip.
+        h(
+          'span',
+          {
+            role: 'status',
+            'aria-live': 'polite',
+            style: {
+              ...styles.actionStatus,
+              ...(status === '' ? null : styles.actionStatusShown),
+              ...(failed ? styles.actionStatusError : null),
+            },
+          },
+          status,
+        ),
+        h(Menu, {
+          open: menuOpen,
+          ariaLabel: labels.more(),
+          anchor: trigger,
+          items,
+          align: 'end',
+          onClose: () => setMenuOpen(false),
+          onSelect: select,
+        }),
+      )
+    }
+
+    /**
+     * The "open with" split control: one labelled action, and — when both
+     * destinations exist — a caret that opens the other one. It takes the shape
+     * the row already uses for its platform split buttons (open-with, viewer
+     * mode). Its local Menu owns placement, arrow-key walk and focus return.
+     * @param address - the file's `dsh-resource://` address.
+     * @param editor - the browser editor URL, or null when this Client cannot
+     * build one: the pill then carries the action alone, with no caret.
+     */
+    function SplitOpenControl({ address, editor, labels }) {
+      const { phase, reason, open } = useDesktopOpen(address)
+      const [menuOpen, setMenuOpen] = React.useState(false)
+      const [hot, setHot] = React.useState(null)
+      const surface = name => (hot === name ? 'var(--dsw-alias-interactive-bg-hover)' : 'transparent')
+      const hasMenu = typeof editor === 'string'
+      const items = [
+        { type: 'label', id: 'open-location', text: labels.openTo() },
+        { id: 'desktop', label: labels.openDesktop(), icon: h(MonitorIcon, {}) },
+        ...(hasMenu ? [{ id: 'browser', label: labels.edit(), icon: h(GlobeIcon, {}) }] : []),
+      ]
+      const select = id => {
+        setMenuOpen(false)
+        if (id === 'desktop') {
+          void open()
+          return
+        }
+        // A row activation is the gesture a popup blocker asks for.
+        if (id === 'browser') window.open(editor, '_blank', 'noopener,noreferrer')
+      }
+      const label = openPhaseLabel(phase, labels)
+      // Icon-only at rest: the row is a strip of icon buttons and the tooltip
+      // names the destination. A failure is the one case that widens back into a
+      // label — a launch that did not happen must not live only in a tooltip.
+      const failed = phase === 'failed'
+      const primary = h(
+        'button',
+        {
+          type: 'button',
+          style: {
+            ...styles.splitPrimary,
+            background: surface('primary'),
+            color: failed ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-primary)',
+            cursor: phase === 'opening' ? 'default' : 'pointer',
+          },
+          title: failed ? reason : label,
+          'aria-label': label,
+          'aria-busy': phase === 'opening',
+          disabled: phase === 'opening',
+          onMouseEnter: () => setHot('primary'),
+          onMouseLeave: () => setHot(null),
+          onFocus: () => setHot('primary'),
+          onBlur: () => setHot(null),
+          onClick: () => {
+            setMenuOpen(false)
+            void open()
+          },
+        },
+        failed ? labels.openFailed() : h(phase === 'opened' ? CheckIcon : MonitorIcon, {}),
+      )
+      const caret = !hasMenu ? null : h(
+        'button',
+        {
+          type: 'button',
+          style: { ...styles.splitCaret, background: surface('caret') },
+          title: labels.openTo(),
+          'aria-label': labels.openTo(),
+          'aria-haspopup': 'menu',
+          'aria-expanded': menuOpen ? 'true' : 'false',
+          onMouseEnter: () => setHot('caret'),
+          onMouseLeave: () => setHot(null),
+          onFocus: () => setHot('caret'),
+          onBlur: () => setHot(null),
+          onClick: () => setMenuOpen(value => !value),
+        },
+        h(ChevronDown, {}),
+      )
+      return h(Menu, {
+        open: menuOpen && hasMenu,
+        ariaLabel: labels.openTo(),
+        anchor: h(
+          'span',
+          { style: styles.splitControl },
+          primary,
+          caret,
+          h(
+            'span',
+            { style: styles.visuallyHidden, role: 'status', 'aria-live': 'polite' },
+            phase === 'idle' ? '' : label,
+          ),
+        ),
+        items,
+        align: 'end',
+        onClose: () => setMenuOpen(false),
+        onSelect: select,
+      })
+    }
+
+    /**
+     * Where this diagram can be opened. A pending browser URL only costs the
+     * caret — the action renders in the same pill from the first frame.
+     * @param props.address - the file's address, or undefined when the tab has none yet.
+     * @param props.editor - the browser editor URL, or null when there is none.
+     * @param props.labels - the preview's strings.
+     */
+    function OpenLocationControl({ address, editor, labels }) {
+      return h(SplitOpenControl, { address, editor, labels })
+    }
+
+    /**
+     * The toolbar action for one diagram file. Both destinations hold the same
+     * document, so the row carries one control rather than two: the split control
+     * when the Host reports draw.io Desktop installed, the browser editor alone
+     * when it does not. The fragment behind the browser link needs
+     * CompressionStream, so the control appears as soon as either destination is
+     * known.
+     */
     function DrawioOpen(props) {
       const labels = previewLabels(props && props.t)
       const content = props && props.content
-      const address = props && props.resourceAddress
       const xml = React.useMemo(() => {
         if (content === undefined || content === null || content.kind !== 'bytes') return undefined
         return diagramXmlOf(new TextDecoder().decode(content.data))
       }, [content])
       const [editor, setEditor] = React.useState(undefined)
-      const [hovered, setHovered] = React.useState(false)
-      const [focused, setFocused] = React.useState(false)
+      // The keyed toolbar slot hands over the file's bytes only; the file's
+      // address is its tab's own content id, the address the Host resolves and
+      // confines to the Session's workspace. It is read through the injected tab
+      // reader at one stable position, because a Hook cannot be skipped between
+      // renders.
+      const tabInfo = props !== undefined && typeof props.useTabInfo === 'function' ? props.useTabInfo() : undefined
+      const address = typeof (props && props.resourceAddress) === 'string'
+        ? props.resourceAddress
+        : tabInfo !== undefined && tabInfo !== null && tabInfo.tab !== undefined && typeof tabInfo.tab.contentId === 'string'
+          ? tabInfo.tab.contentId
+          : undefined
+      const status = useDesktopStatus()
 
       React.useEffect(() => {
-        if (xml === undefined || xml === null) return
+        if (status === null || xml === undefined || xml === null) return
         let active = true
-        void drawioUrlsOfXml(xml).then(
+        void drawioUrlsOfXml(xml, status.baseUrl).then(
           urls => { if (active) setEditor(urls === null ? null : urls.editor) },
           () => { if (active) setEditor(null) },
         )
         return () => { active = false }
-      }, [xml])
+      }, [xml, status === null ? null : status.baseUrl])
 
-      // The desktop action only needs the file address, so it is not held back
-      // by the browser link's fragment (which needs CompressionStream).
-      const desktop = h(OpenFileDesktopButton, { address, labels })
-      if (typeof editor !== 'string') return desktop
+      // Nothing may be said before the Host answers: "browser only" and "desktop
+      // too" are different controls, and switching the renderer remounts this
+      // slot, so a guess would be painted on every switch.
+      if (status === null) return null
+      const desktop = status.available === true && typeof address === 'string'
+      if (!desktop) {
+        return typeof editor === 'string'
+          ? h('span', { style: styles.headerSlot }, h(BrowserOpenAction, { href: editor, labels }))
+          : null
+      }
       return h(
-        React.Fragment,
-        null,
-        h(
-          'a',
-          {
-            href: editor,
-            target: '_blank',
-            rel: 'noreferrer',
-            // Keyboard focus gets the same surface a pointer gets on hover, so the
-            // control is findable without reaching for the mouse.
-            style: {
-              ...styles.toolbarAction,
-              background: hovered || focused ? 'var(--dsw-alias-interactive-bg-hover)' : 'transparent',
-            },
-            onMouseEnter: () => setHovered(true),
-            onMouseLeave: () => setHovered(false),
-            onFocus: () => setFocused(true),
-            onBlur: () => setFocused(false),
-          },
-          labels.edit(),
-          h(ExternalIcon, {}),
-        ),
-        desktop,
+        'span',
+        { style: styles.headerSlot },
+        h(OpenLocationControl, { address, editor: typeof editor === 'string' ? editor : null, labels }),
       )
     }
 

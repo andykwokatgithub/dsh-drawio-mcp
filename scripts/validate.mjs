@@ -1,6 +1,7 @@
 // Validates the bundle manifest, locale files, and patch YAML before install.
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { createHash } from 'node:crypto'
 
 const root = process.argv[2]
 const req = createRequire(import.meta.url + '/')
@@ -124,3 +125,25 @@ if (!yaml) {
 
 const svg = readFileSync(`${root}/icon.svg`, 'utf8')
 console.log('icon bytes:', Buffer.byteLength(svg), '| has <script>:', /<script/i.test(svg), '| has <image>:', /<image/i.test(svg))
+
+const assets = JSON.parse(readFileSync(`${root}/runtime/assets/manifest.json`, 'utf8'))
+for (const [name, asset] of Object.entries(assets)) {
+  const file = `${root}/runtime/assets/${asset.file}`
+  if (!existsSync(file)) {
+    console.error(`asset missing: ${name} (${asset.file})`)
+    process.exitCode = 1
+    continue
+  }
+  const actual = createHash('sha256').update(readFileSync(file)).digest('hex').toUpperCase()
+  if (actual !== String(asset.sha256).toUpperCase()) {
+    console.error(`asset hash mismatch: ${name} (${asset.file}) expected ${asset.sha256}, got ${actual}`)
+    process.exitCode = 1
+    continue
+  }
+  if (!existsSync(`${root}/runtime/assets/${asset.licenseFile}`)) {
+    console.error(`asset licence missing: ${name} (${asset.licenseFile})`)
+    process.exitCode = 1
+    continue
+  }
+  console.log(`asset ok: ${name} ${asset.version} (${asset.file})`)
+}

@@ -38,6 +38,29 @@ const TIMEOUT_MS = Number(process.env.DRAWIO_CLI_TIMEOUT_MS) > 0
 // keyed by the source, so the second caller awaits the first result.
 const inFlight = new Map();
 let cliPath;
+let configuredCli = "";
+
+/**
+ * Sets the CLI path supplied by the Host plugin's configuration. An empty
+ * value clears the override, so the ordinary environment and install
+ * candidates remain available.
+ *
+ * @param {string} [path]
+ */
+export function configureDrawioCli(path)
+{
+  const next = typeof path === "string" ? path.trim() : "";
+
+  if (next === configuredCli)
+  {
+    return;
+  }
+
+  configuredCli = next;
+  // A configured override changes which executable wins; also forget the
+  // previously discovered path so the next call can re-probe the candidates.
+  cliPath = undefined;
+}
 
 /** Whether DRAWIO_NORMALIZE turned the conversion off. */
 export function normalizeDisabled()
@@ -46,8 +69,9 @@ export function normalizeDisabled()
 }
 
 /**
- * The draw.io executable, or null. Candidates in order: DRAWIO_CLI, the
- * platform's usual install locations, then the PATH.
+ * The draw.io executable, or null. Candidates in order: the Host plugin's
+ * configured path, DRAWIO_CLI, the platform's usual install locations, then
+ * the PATH.
  *
  * @returns {string|null}
  */
@@ -68,6 +92,11 @@ export function findDrawioCli()
   }
 
   const candidates = [];
+
+  if (configuredCli)
+  {
+    candidates.push(configuredCli);
+  }
 
   if (process.env.DRAWIO_CLI)
   {
@@ -663,7 +692,9 @@ export async function runDrawio(args, timeoutMs)
 
   if (!exe)
   {
-    throw new Error("draw.io is not installed");
+    throw new Error(
+      "draw.io Desktop is not installed. Use the draw.io web app (https://app.diagrams.net/) " +
+      "for this operation, or install draw.io Desktop (set DRAWIO_CLI for a portable copy).");
   }
 
   const profile = join(cacheDir() ?? tmpdir(), "profile");

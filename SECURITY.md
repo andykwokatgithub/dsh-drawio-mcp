@@ -24,14 +24,17 @@ response-time guarantee.
   result text.
 - `list_pages`, `get_page`, `set_page`, `save_diagram`, `export_diagram`,
   `convert_diagram` and `arrange_diagram` read and write local files the agent
-  names; `convert_diagram` also reads `.vsdx`, `.mmd` and `.csv`. They inherit
-  DSH's file policy: under `read-only` they cannot write, and under a permissive
-  preset they can rewrite any matching file the process can reach. Treat a
-  diagram path like any other write the agent proposes.
+  names; `convert_diagram` also reads `.vsdx`, `.mmd` and `.csv`. They are MCP
+  tools in a stdio child process, not DSH-native file tools, so they do **not**
+  go through DSH's file sandbox or `read-only` policy; they use `node:fs` under
+  the DSH Host process's permissions and can rewrite any matching file that
+  process can reach. Treat a diagram path like any other local write the agent
+  proposes. Use an isolated DSH profile/account when strict confinement is
+  required.
 - The file tools run the installed draw.io Desktop CLI on those paths and on
   temporary copies, with a private Electron profile. The CLI can fetch remote
   images or libraries a document references, as opening that document in draw.io
-  would; the document itself is never uploaded.
+  would; the local CLI does not upload the document.
 - The plugin registers four owner-only Host routes: `/drawio/status`,
   `/drawio/render`, `/drawio/open` and `/drawio/open-file`. `render` and `open`
   accept diagram XML, never a path, and write only generated files under the
@@ -39,11 +42,17 @@ response-time guarantee.
   resolves it against that Session's workspace root, refuses anything outside
   it, and resolves symlinks before the check. `open` and `open-file` launch the
   installed desktop application with the user's own profile; the export and
-  render paths keep the private profile.
+  render paths keep the private profile. The two `/drawio/assets/*` routes serve
+  the bundled viewer and Mermaid with `auth: 'required'` and carry no user data.
 - Diagram content travels inside the URL fragment (`#R…`) and is decoded by
-  draw.io in the browser. The MCP server never uploads it.
-- The viewer and editor pages, the ELK bundle, the shape index and the icon
-  service are fetched at use time. Their URLs are configurable
+  draw.io in the browser. The Host/MCP never receives the diagram body.
+  Without Desktop and online, however, the read-only viewer is
+  `viewer.diagrams.net` and edit/export is `app.diagrams.net`; those sites can
+  access the content. The bundled viewer/Mermaid/CSV table and the Desktop CLI
+  process it locally.
+- The bundled viewer and Mermaid scripts are served from `runtime/assets`; their
+  versions and hashes are pinned. The ELK bundle, shape index and icon service
+  are still fetched at use time. Their URLs are configurable
   (`DRAWIO_BASE_URL`, `DRAWIO_ELK_URL`, `DRAWIO_SHAPE_INDEX_URL`,
   `DRAWIO_ICON_SERVICE_URL`); pointing them at a hostile host is an operator
   decision, not a plugin vulnerability.

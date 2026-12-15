@@ -1,9 +1,11 @@
 # Third-party notices
 
-This package starts, but does not bundle the sources of, the draw.io MCP server.
-An install downloads the pinned version from npm and applies a small local patch
-to its result text (see `scripts/repatch.mjs`). The patch does not change
-behaviour of the server beyond the wording it returns to the model.
+This package bundles the pinned draw.io MCP server runtime in its tarball.
+`prepack` installs the pinned version into `runtime/node_modules` and applies
+the local patches (see `scripts/prepare-runtime.mjs` and
+`scripts/repatch.mjs`). The patches add the disk/layout tools used by this
+bundle and adjust the wording returned to the model; they do not change the
+upstream draw.io MCP server's licence.
 
 ## @drawio/mcp 1.13.1
 
@@ -12,9 +14,31 @@ behaviour of the server beyond the wording it returns to the model.
 - The published tarball does not carry its own `LICENSE` file, so the license
   text is reproduced below as Apache-2.0 §4 requires.
 
-The diagrams themselves are produced by draw.io (`viewer.diagrams.net`,
-`app.diagrams.net`), which is loaded from the browser and is not redistributed
-here.
+## Browser assets
+
+The editor at `app.diagrams.net` remains a remote application and is not
+redistributed here. The read-only viewer script and Mermaid are redistributed
+under `runtime/assets` so the Client can render without a CDN:
+
+## draw.io viewer 32.8.8
+
+- Bundled file: `runtime/assets/viewer-static.min.js`
+- Source: https://viewer.diagrams.net/js/viewer-static.min.js
+- Version: 32.8.8
+- Licence: Apache License 2.0 (see `runtime/assets/LICENSE-DRAWIO.txt`)
+- The upstream file carries the licence notices of the libraries it bundles
+  (including DOMPurify, pako and regenerator-runtime); those notices are
+  retained in the copied file.
+
+## Mermaid 11.17.2
+
+- Bundled file: `runtime/assets/mermaid.min.js`
+- Source: https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js
+- Version: 11.17.2
+- Licence: MIT (see `runtime/assets/LICENSE-MERMAID.txt`)
+- The upstream file carries bundled licence notices for the libraries it
+  incorporates (including lodash and cytoscape); those notices are retained in
+  the copied file.
 
 ---
 

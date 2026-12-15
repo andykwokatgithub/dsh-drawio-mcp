@@ -7,7 +7,10 @@
       # package name: the profile mounts the bundle under its install name (a
       # local link, the registry name, a scoped publish), and a missing `cwd`
       # makes `spawn` report `ENOENT` against `node.exe`.
-      inject: [drawioRuntimeDir]
+      # `drawioRuntimeEnv` is published beside the directory by the Host half.
+      # Keeping one resolved env map here means a configured CLI/base URL reaches
+      # the MCP process and the Host routes with the same values.
+      inject: [drawioRuntimeDir, drawioRuntimeEnv]
       config:
         serverName: drawio
         transport: stdio
@@ -21,8 +24,7 @@
         cwd: !!js ctx.get('drawioRuntimeDir')
         # The diagram renders in the conversation card; only the card's own
         # button may open a browser tab, so the tool returns the link alone.
-        env:
-          DRAWIO_BROWSER: 'off'
+        env: !!js ctx.get('drawioRuntimeEnv')
         failOnStartupError: true
     - id: drawio-diagram-card
       name: 'dsh-drawio-mcp'

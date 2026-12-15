@@ -1,0 +1,18 @@
+{
+  "viewer": {
+    "file": "viewer-static.min.js",
+    "version": "32.8.8",
+    "source": "https://viewer.diagrams.net/js/viewer-static.min.js",
+    "sha256": "FA771ED674E879AAEA50A9FE3FB5133C1BE084C3943E8186313D28734B84DDCE",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE-DRAWIO.txt"
+  },
+  "mermaid": {
+    "file": "mermaid.min.js",
+    "version": "11.17.2",
+    "source": "https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js",
+    "sha256": "581ED7D74BD9048D0E3A91363927D72EF22942D7722546B27F7CC29E35390EB8",
+    "license": "MIT",
+    "licenseFile": "LICENSE-MERMAID.txt"
+  }
+}
