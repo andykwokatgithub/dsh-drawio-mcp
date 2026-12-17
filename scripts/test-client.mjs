@@ -142,4 +142,29 @@ value = run([
 assert.equal(value.diagrams.length, 1)
 assert.deepEqual(value.files, [W + '\\saved.drawio'])
 
+// An arrange page name may contain parentheses; the file path is still found.
+value = run([
+  start(1),
+  call(1, 'a1', 'mcp__drawio__arrange_diagram'),
+  result(1, 'a1', 'Arranged page 3 (Plan (v2) draft (final)) in ' + W + '\\nested (1).drawio with custom JSON.'),
+])
+assert.deepEqual(value.files, [W + '\\nested (1).drawio'])
+
+// Skipped results (nothing to write) still name the page and the document:
+// save_diagram's "Unchanged" line and set_page's "Page N ... already holds".
+value = run([
+  start(1),
+  call(1, 'a1', 'mcp__drawio__arrange_diagram'),
+  result(1, 'a1', 'Unchanged: page 1 (Two (2)) in ' + W + '\\same.drawio already has that layout.'),
+  call(1, 's1', 'mcp__drawio__save_diagram'),
+  result(1, 's1', 'Unchanged: ' + W + '\\kept.drawio already holds this page (1 page).'),
+  call(1, 'p1', 'mcp__drawio__set_page'),
+  result(1, 'p1', 'Page 0 in ' + W + '\\held.drawio already holds this content.'),
+])
+assert.deepEqual(value.files, [
+  W + '\\same.drawio',
+  W + '\\kept.drawio',
+  W + '\\held.drawio',
+])
+
 console.log('client turn projection: url cards, saved files, presentation override, errors ok')

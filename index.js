@@ -133,22 +133,40 @@ function readBody(request, limit)
   {
     const chunks = []
     let size = 0
-
-    request.on('data', chunk =>
+    let settled = false
+    const fail = error => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
+    const onData = chunk =>
     {
+      if (settled) return
+
       size += chunk.length
 
       if (size > limit)
       {
-        reject(Object.assign(new Error('body is larger than the route accepts'), { statusCode: 413 }))
-        request.destroy()
+        // Reject and let the route answer while the rest is drained. Destroying
+        // the request here would tear down the socket before the 413 is sent.
+        fail(Object.assign(new Error('body is larger than the route accepts'), { statusCode: 413 }))
+        request.removeListener('data', onData)
+        request.on('data', () => {})
+        request.resume()
         return
       }
 
       chunks.push(chunk)
+    }
+
+    request.on('data', onData)
+    request.on('end', () => {
+      if (settled) return
+      settled = true
+      resolve(Buffer.concat(chunks).toString('utf8'))
     })
-    request.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
-    request.on('error', reject)
+    request.on('error', fail)
+    request.on('aborted', () => fail(Object.assign(new Error('the request was aborted'), { statusCode: 400 })))
   })
 }
 

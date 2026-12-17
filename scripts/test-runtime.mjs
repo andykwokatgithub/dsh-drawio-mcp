@@ -1,15 +1,18 @@
 // Cheap behavioral checks for the Host/config helpers that do not need DSH or
 // a draw.io Desktop install. Browser-only rendering still needs a live DSH.
 import { strict as assert } from 'node:assert'
-import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const index = await import(pathToFileURL(join(root, 'index.js')))
 const normalize = await import(pathToFileURL(join(root, 'runtime', 'normalize-via-cli.mjs')))
 const host = await import(pathToFileURL(join(root, 'runtime', 'host-service.mjs')))
+const saver = await import(pathToFileURL(join(root, 'runtime', 'save-diagram.mjs')))
+const exporter = await import(pathToFileURL(join(root, 'runtime', 'export-diagram.mjs')))
 
 const validated = index.Config['~standard'].validate({ baseUrl: 'https://drawio.example.test', openBrowser: true })
 assert.equal(validated.value.drawioCli, '')
@@ -58,4 +61,109 @@ try {
   rmSync(cliRoot, { recursive: true, force: true })
 }
 
-console.log('runtime checks: config, path containment, configured CLI ok')
+// Saving: an unchanged replace reports which page it left alone, and repeated
+// writes inside one second keep every backup distinct (the old second-only
+// stamp overwrote the first backup and lost the original state).
+const saveRoot = mkdtempSync(join(tmpdir(), 'dsh-drawio-save-'))
+try {
+  const file = join(saveRoot, 'doc.drawio')
+  const modelA = '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+    '<mxCell id="2" value="A" vertex="1" parent="1"><mxGeometry x="10" y="10" width="60" height="30" as="geometry"/></mxCell></root></mxGraphModel>'
+  const modelB = modelA.replace('x="10"', 'x="20"')
+  const modelC = modelA.replace('x="10"', 'x="30"')
+
+  const created = await saver.saveDiagram({ filePath: file, content: modelA, mode: 'create', page: 'Main' })
+  assert.equal(created.wrote, true)
+  assert.equal(created.pageName, 'Main')
+
+  const unchanged = await saver.saveDiagram({ filePath: file, content: modelA, mode: 'replace', page: 'Main' })
+  assert.equal(unchanged.skipped, true)
+  assert.equal(unchanged.wrote, false)
+  assert.equal(unchanged.pageIndex, 0)
+  assert.equal(unchanged.pageName, 'Main')
+  assert.ok(!('Page ' + unchanged.pageIndex).includes('undefined'))
+
+  const second = await saver.saveDiagram({ filePath: file, content: modelB, mode: 'replace', page: 'Main' })
+  const third = await saver.saveDiagram({ filePath: file, content: modelC, mode: 'replace', page: 'Main' })
+  assert.equal(second.wrote, true)
+  assert.equal(third.wrote, true)
+  assert.notEqual(second.backup, third.backup)
+
+  const backups = readdirSync(saveRoot).filter(name => name.includes('.bak-')).sort()
+  assert.equal(backups.length, 2)
+  assert.ok(backups.every(name => /\.bak-\d{17}(-\d+)?$/.test(name)))
+  const contents = backups.map(name => readFileSync(join(saveRoot, name), 'utf8'))
+  assert.ok(contents.some(text => text.includes('x="10"')), 'the first backup must keep the original state')
+  assert.ok(contents.some(text => text.includes('x="20"')), 'the second backup must keep the intermediate state')
+} finally {
+  rmSync(saveRoot, { recursive: true, force: true })
+}
+
+// A single-format export to a directory that does not exist yet still reads
+// the trailing separator as "directory", not as part of a file name.
+{
+  const exportRoot = join(tmpdir(), 'dsh-drawio-review-export-path')
+  const source = join(exportRoot, 'sample.drawio')
+  assert.equal(
+    exporter.outputPath(source, 'svg', join(exportRoot, 'new-out') + sep, false),
+    join(exportRoot, 'new-out', 'sample.svg'),
+  )
+  assert.equal(
+    exporter.outputPath(source, 'svg', join(exportRoot, 'named.svg'), false),
+    join(exportRoot, 'named.svg'),
+  )
+}
+
+// An over-limit body gets a real 413 response instead of a torn-down socket.
+{
+  const routes = new Map()
+  index.apply({
+    provide() {},
+    get() { return undefined },
+    effect(fn) { const dispose = fn(); return () => { if (typeof dispose === 'function') dispose() } },
+    inject(keys, callback) {
+      if (!keys.includes('webServer')) return
+      let dispose
+      callback({
+        webServer: {
+          register(route) {
+            routes.set(route.path, route)
+            return () => routes.delete(route.path)
+          },
+        },
+        effect(fn) { dispose = fn(); return () => { if (typeof dispose === 'function') dispose() } },
+      })
+    },
+  }, { baseUrl: '', drawioCli: '' })
+
+  const server = createServer((request, response) => {
+    const route = routes.get(String(request.url).split('?')[0])
+    if (route === undefined) {
+      response.statusCode = 404
+      response.end()
+      return
+    }
+    Promise.resolve(route.handler(request, response, { principal: { kind: 'owner' } })).catch(error => {
+      response.statusCode = 500
+      response.end(String(error))
+    })
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const port = server.address().port
+    const body = 'x'.repeat(8 * 1024 * 1024 + 128)
+    const response = await fetch('http://127.0.0.1:' + port + '/drawio/render', {
+      method: 'POST',
+      headers: { 'content-type': 'application/xml;charset=utf-8' },
+      body,
+    })
+    assert.equal(response.status, 413)
+    const payload = await response.json()
+    assert.match(String(payload.error), /larger than the route accepts/)
+  } finally {
+    server.closeAllConnections?.()
+    await new Promise(resolve => server.close(resolve))
+  }
+}
+
+console.log('runtime checks: config, path containment, configured CLI, save/backup, export path, 413 ok')

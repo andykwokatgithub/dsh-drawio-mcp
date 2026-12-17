@@ -198,7 +198,8 @@ function normalizeFormats(requested)
   return formats;
 }
 
-function outputPath(input, format, rawOut, many)
+/** Where one format lands: beside the input, at `out`, or under an `out` dir. */
+export function outputPath(input, format, rawOut, many)
 {
   const suffix = "." + format;
 
@@ -208,9 +209,12 @@ function outputPath(input, format, rawOut, many)
     return base + suffix;
   }
 
-  const out = resolve(String(rawOut));
+  const rawText = String(rawOut);
+  const out = resolve(rawText);
 
-  if (many || out.endsWith("/") || out.endsWith("\\") ||
+  // `resolve()` strips a trailing separator, so inspect the caller's text
+  // before resolving; otherwise ".../new-out/" silently becomes a file.
+  if (many || /[\\/]$/.test(rawText) ||
     (existsSync(out) && statSync(out).isDirectory()))
   {
     const base = basename(input).replace(/\.(drawio|xml)$/i, "");

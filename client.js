@@ -39,7 +39,30 @@ window.__ModuleLoader__.load({
     const HOST_OPEN_FILE = '/drawio/open-file'
 
     // Set once the Client's workspace-files remote exists; see `apply`.
+    // Components that read a saved diagram subscribe, so a panel mounted just
+    // before the remote arrives retries instead of settling on "failed".
     let workspaceFileReader = null
+    const workspaceReaderListeners = new Set()
+
+    function setWorkspaceFileReader(reader) {
+      workspaceFileReader = reader
+      for (const listener of workspaceReaderListeners) {
+        try {
+          listener()
+        } catch {
+          // One listener's failure must not starve the others.
+        }
+      }
+    }
+
+    function subscribeWorkspaceReader(listener) {
+      workspaceReaderListeners.add(listener)
+      return () => workspaceReaderListeners.delete(listener)
+    }
+
+    function workspaceReaderReady() {
+      return workspaceFileReader !== null
+    }
 
     function readWorkspaceDiagram(sessionId, path, signal) {
       if (workspaceFileReader === null) return Promise.resolve(null)
@@ -82,6 +105,11 @@ window.__ModuleLoader__.load({
           prevPage: '上一页',
           nextPage: '下一页',
           pages: '页面',
+          pageOf: '第 {index} 页，共 {total} 页',
+          canvas: '图表画布',
+          rendering: '正在加载图表预览…',
+          renderFailed: '无法显示这张图表。',
+          retry: '重试',
         },
         preview: {
           // The selector beside it lists modes, so this names the mode and the
@@ -111,6 +139,9 @@ window.__ModuleLoader__.load({
           prevPage: '上一页',
           nextPage: '下一页',
           pages: '页面',
+          pageOf: '第 {index} 页，共 {total} 页',
+          canvas: '图表画布',
+          retry: '重试',
         },
       },
       en: {
@@ -145,6 +176,11 @@ window.__ModuleLoader__.load({
           prevPage: 'Previous page',
           nextPage: 'Next page',
           pages: 'Pages',
+          pageOf: 'Page {index} of {total}',
+          canvas: 'Diagram canvas',
+          rendering: 'Loading the diagram preview…',
+          renderFailed: 'This diagram could not be displayed.',
+          retry: 'Retry',
         },
         preview: {
           title: 'Diagram',
@@ -170,6 +206,9 @@ window.__ModuleLoader__.load({
           prevPage: 'Previous page',
           nextPage: 'Next page',
           pages: 'Pages',
+          pageOf: 'Page {index} of {total}',
+          canvas: 'Diagram canvas',
+          retry: 'Retry',
         },
       },
     }
@@ -241,6 +280,11 @@ window.__ModuleLoader__.load({
         prevPage: () => fill('prevPage'),
         nextPage: () => fill('nextPage'),
         pages: () => fill('pages'),
+        pageOf: (index, total) => fill('pageOf', { index, total }),
+        canvas: () => fill('canvas'),
+        rendering: () => fill('rendering'),
+        renderFailed: () => fill('renderFailed'),
+        retry: () => fill('retry'),
       }
     }
 
@@ -271,6 +315,9 @@ window.__ModuleLoader__.load({
         prevPage: () => fill('prevPage'),
         nextPage: () => fill('nextPage'),
         pages: () => fill('pages'),
+        pageOf: (index, total) => fill('pageOf', { index, total }),
+        canvas: () => fill('canvas'),
+        retry: () => fill('retry'),
       }
     }
 
@@ -421,8 +468,10 @@ window.__ModuleLoader__.load({
           match = /^Converted .+ -> (.+?\.(?:drawio\.xml|drawio|xml)) \(\d+ bytes, \d+ pages?\)/i.exec(line)
           break
         case 'mcp__drawio__arrange_diagram':
-          match = /^(?:Arranged page \d+(?: \([^)]*\))? in|Unchanged: page \d+(?: \([^)]*\))? in) (.+?\.(?:drawio\.xml|drawio|xml))(?:\s+with| already)/i.exec(line)
-          break
+          // A page name may itself contain parentheses ("Plan (v2)"), so let
+          // the name group run to the last ") in " that leaves a path behind.
+          match = /^(?:Arranged page \d+|Unchanged: page \d+)(?: \((.*)\))? in (.+?\.(?:drawio\.xml|drawio|xml))(?:\s+with|\s+already)/i.exec(line)
+          return match ? match[2] : null
         case 'mcp__drawio__set_page':
           match = /^(?:Updated page \d+|Page \d+) in (.+?\.(?:drawio\.xml|drawio|xml))(?=\.|\s+already)/i.exec(line)
           break
@@ -637,26 +686,6 @@ window.__ModuleLoader__.load({
         alignItems: 'center',
         flex: 'none',
       },
-      // The overflow trigger in a diagram header or turn-panel row. Its ⋯ glyph
-      // is the one the Host's conversation header uses; the hit box matches
-      // the panel's other 22px icon controls.
-      overflowButton: {
-        appearance: 'none',
-        border: 0,
-        margin: 0,
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: 22,
-        height: 22,
-        padding: 0,
-        borderRadius: 6,
-        background: 'transparent',
-        color: 'var(--dsw-alias-label-secondary)',
-        font: 'inherit',
-        cursor: 'pointer',
-        flex: 'none',
-      },
       actionMenu: {
         display: 'inline-flex',
         alignItems: 'center',
@@ -703,6 +732,27 @@ window.__ModuleLoader__.load({
         height: '100%',
         minHeight: 240,
         padding: '0 24px',
+        textAlign: 'center',
+        fontSize: 12,
+        color: 'var(--dsw-alias-label-secondary)',
+        whiteSpace: 'pre-wrap',
+        wordBreak: 'break-word',
+      },
+      // Loading / failure state container. It has to be a flex child so it
+      // fills exactly the slot the mounted preview would occupy, instead of
+      // pushing past the dialog's header with `height: 100%`.
+      previewState: {
+        margin: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        width: '100%',
+        boxSizing: 'border-box',
+        flex: '1 1 auto',
+        minHeight: 120,
+        padding: '24px',
         textAlign: 'center',
         fontSize: 12,
         color: 'var(--dsw-alias-label-secondary)',
@@ -762,6 +812,10 @@ window.__ModuleLoader__.load({
     // keeps the retained SVG detailed when a pane scales it down.
     const STAGE_WIDTH = 1600
     const STAGE_HEIGHT = 2000
+    // The floating toolbar is painted above the canvas. Fit must leave room
+    // for it below the drawing, or the bottom band of the diagram is hidden
+    // with no scroll range to reveal it.
+    const TOOLBAR_CLEARANCE = 44
 
     let viewerLoading
     /** The draw.io viewer script, loaded once per Client. */
@@ -1174,33 +1228,85 @@ window.__ModuleLoader__.load({
       return rendered
     }
 
+    // Rendered SVGs kept between mounts (the dialog unmounts its body when it
+    // closes). Keyed by renderer + XML, small LRU: reopening the window for a
+    // diagram that was just drawn is instantaneous instead of re-fetching the
+    // same SVG or re-running the bundled viewer.
+    const svgRenderCache = new Map()
+    const svgRenderJobs = new Map()
+    const SVG_RENDER_CACHE_LIMIT = 6
+
+    function rememberRenderedSvg(key, result) {
+      svgRenderCache.delete(key)
+      svgRenderCache.set(key, result)
+      while (svgRenderCache.size > SVG_RENDER_CACHE_LIMIT) {
+        svgRenderCache.delete(svgRenderCache.keys().next().value)
+      }
+    }
+
+    async function renderDiagramSvg(source) {
+      // Desktop first: the installed draw.io engine is the primary renderer
+      // whenever it exists. The bundled viewer is the guaranteed fallback
+      // for a profile without Desktop (and for offline use).
+      const status = await desktopAvailable()
+      if (status.available) {
+        try {
+          return await hostDiagramSvgOf(source)
+        } catch {
+          // A broken Desktop install falls through to the bundled viewer.
+        }
+      }
+      return await diagramSvgOf(source)
+    }
+
     /** One one-page document rendered to an SVG, or its loading/failure state. */
     function useDiagramSvg(xml, desktopReady) {
-      const [rendered, setRendered] = React.useState({ kind: 'loading' })
       const source = typeof xml === 'string' ? xml : null
+      const cacheKey = source === null
+        ? null
+        : (desktopReady === true ? 'desktop' : desktopReady === false ? 'bundled' : 'pending') + '\0' + source
+      const [rendered, setRendered] = React.useState(() => {
+        const hit = cacheKey === null ? undefined : svgRenderCache.get(cacheKey)
+        return hit === undefined ? { kind: 'loading' } : { kind: 'ready', ...hit }
+      })
       React.useEffect(() => {
         let active = true
+        if (cacheKey === null) {
+          setRendered({ kind: 'loading' })
+          return undefined
+        }
+        const hit = svgRenderCache.get(cacheKey)
+        if (hit !== undefined) {
+          // Re-insert to mark it most-recently used.
+          svgRenderCache.delete(cacheKey)
+          svgRenderCache.set(cacheKey, hit)
+          setRendered({ kind: 'ready', ...hit })
+          return undefined
+        }
         setRendered({ kind: 'loading' })
-        if (source === null) return undefined
-        void (async () => {
-          // Desktop first: the installed draw.io engine is the primary renderer
-          // whenever it exists. The bundled viewer is the guaranteed fallback
-          // for a profile without Desktop (and for offline use).
-          const status = await desktopAvailable()
-          if (status.available) {
-            try {
-              return await hostDiagramSvgOf(source)
-            } catch {
-              // A broken Desktop install falls through to the bundled viewer.
-            }
+        // One in-flight render per key: an inline preview and the dialog can
+        // ask for the same page at the same time without starting two renders.
+        let job = svgRenderJobs.get(cacheKey)
+        if (job === undefined) {
+          job = renderDiagramSvg(source)
+          svgRenderJobs.set(cacheKey, job)
+          const forget = () => {
+            if (svgRenderJobs.get(cacheKey) === job) svgRenderJobs.delete(cacheKey)
           }
-          return await diagramSvgOf(source)
-        })().then(
-          result => { if (active) setRendered({ kind: 'ready', ...result }) },
-          () => { if (active) setRendered({ kind: 'failed' }) },
+          job.then(forget, forget)
+        }
+        void job.then(
+          result => {
+            rememberRenderedSvg(cacheKey, result)
+            if (active) setRendered({ kind: 'ready', ...result })
+          },
+          error => {
+            console.error('[drawio] the diagram preview could not be rendered:', error)
+            if (active) setRendered({ kind: 'failed' })
+          },
         )
         return () => { active = false }
-      }, [source, desktopReady])
+      }, [cacheKey, source])
       return rendered
     }
 
@@ -1326,7 +1432,9 @@ window.__ModuleLoader__.load({
         overflow: 'auto',
         cursor: 'grab',
         background: 'var(--dsw-alias-bg-layer-2)',
-        touchAction: 'none',
+        // Touch gets native panning and pinch-zoom; the drag handler below is
+        // for mouse/pen only. Previously `none` made the frame feel frozen.
+        touchAction: 'pan-x pan-y pinch-zoom',
       },
       surface: { position: 'relative', margin: '12px auto' },
       // Centred under the drawing. It stays there at every zoom: the bar's
@@ -1399,6 +1507,27 @@ window.__ModuleLoader__.load({
         lineHeight: 1,
         cursor: 'pointer',
       },
+      // Borderless square icon button used in a card / panel row and for the
+      // dialog close control: same 28px box and state surfaces as the host's
+      // own icon buttons.
+      plainButton: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minWidth: 28,
+        height: 28,
+        boxSizing: 'border-box',
+        padding: 0,
+        border: 0,
+        borderRadius: 'var(--dsw-radius-sm)',
+        background: 'transparent',
+        color: 'var(--dsw-alias-label-secondary)',
+        font: 'inherit',
+        fontSize: 12,
+        lineHeight: 1,
+        cursor: 'pointer',
+        flex: 'none',
+      },
     }
 
     /**
@@ -1410,11 +1539,20 @@ window.__ModuleLoader__.load({
      * `:focus-visible`, read at the moment focus lands: a pointer click then
      * gets hover feedback only, while Tab still paints a ring.
      */
-    function ToolButton({ label, onClick, children, style, buttonRef, ...rest }) {
+    function ToolButton({ label, title, onClick, children, style, buttonRef, anchorRef, plain = false, ref, ...rest }) {
       const [hovered, setHovered] = React.useState(false)
       const [pressed, setPressed] = React.useState(false)
       const [ring, setRing] = React.useState(false)
-      const state = pressed
+      const disabled = rest.disabled === true
+      // Menu anchors through `anchorRef` (a plain prop); explicit buttonRef and
+      // a React 19 ref prop are forwarded to the real button element as well.
+      const assignRef = node => {
+        for (const target of [buttonRef, anchorRef, ref]) {
+          if (typeof target === 'function') target(node)
+          else if (target !== null && typeof target === 'object') target.current = node
+        }
+      }
+      const state = disabled ? null : pressed
         ? { background: 'var(--dsw-alias-interactive-bg-active)', color: 'var(--dsw-alias-label-primary)' }
         : hovered
           ? { background: 'var(--dsw-alias-interactive-bg-hover)', color: 'var(--dsw-alias-label-primary)' }
@@ -1423,17 +1561,17 @@ window.__ModuleLoader__.load({
         'button',
         {
           ...rest,
-          ref: buttonRef,
+          ref: assignRef,
           type: 'button',
-          title: label,
+          title: title === undefined ? label : title,
           'aria-label': label,
           onClick,
-          onPointerEnter: () => setHovered(true),
+          onPointerEnter: () => { if (!disabled) setHovered(true) },
           onPointerLeave: () => {
             setHovered(false)
             setPressed(false)
           },
-          onPointerDown: event => { if (event.button === 0) setPressed(true) },
+          onPointerDown: event => { if (!disabled && event.button === 0) setPressed(true) },
           onPointerUp: () => setPressed(false),
           onPointerCancel: () => setPressed(false),
           onFocus: event => {
@@ -1447,11 +1585,12 @@ window.__ModuleLoader__.load({
           },
           onBlur: () => setRing(false),
           style: {
-            ...zoomStyles.button,
+            ...(plain ? zoomStyles.plainButton : zoomStyles.button),
             // The browser's own ring is a fuzzy halo on a 26px control; the
             // token ring below replaces it, and only while it is warranted.
             outline: 'none',
             ...state,
+            ...(disabled ? { opacity: 0.45, cursor: 'default' } : null),
             ...(ring
               ? {
                   outline: '2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary))',
@@ -1463,6 +1602,28 @@ window.__ModuleLoader__.load({
         },
         children,
       )
+    }
+
+    /**
+     * Arrow / Page / Home / End panning for a scrollable canvas. Returns true
+     * when the key was handled (and its default prevented).
+     */
+    function panCanvasForKey(canvas, event) {
+      if (canvas === null || canvas === undefined || event.altKey || event.ctrlKey || event.metaKey) return false
+      const step = event.shiftKey ? 180 : 48
+      const page = Math.max(48, Math.round(canvas.clientHeight * 0.9))
+      const moves = {
+        ArrowLeft: [-step, 0], ArrowRight: [step, 0],
+        ArrowUp: [0, -step], ArrowDown: [0, step],
+        PageUp: [0, -page], PageDown: [0, page],
+        Home: [-1e9, -1e9], End: [1e9, 1e9],
+      }
+      const move = moves[event.key]
+      if (move === undefined) return false
+      event.preventDefault()
+      canvas.scrollLeft += move[0]
+      canvas.scrollTop += move[1]
+      return true
     }
 
     /**
@@ -1517,10 +1678,11 @@ window.__ModuleLoader__.load({
         const view = viewRef.current
         view.mode = 'fit'
         setMode('fit')
-        // The 24px is the surface's own gutter: at fit the drawing never sits
-        // against the frame's edge, so its outer border stays readable.
+        // The 24px is the surface's own gutter; TOOLBAR_CLEARANCE is the
+        // floating toolbar's band at the bottom (it would otherwise cover the
+        // last rows of a height-limited drawing).
         const width = Math.max(32, frame.clientWidth - 24)
-        const height = Math.max(32, frame.clientHeight - 24)
+        const height = Math.max(32, frame.clientHeight - 24 - TOOLBAR_CLEARANCE)
         view.fitScale = Math.min(width / view.width, height / view.height)
         apply(view.fitScale)
         frame.scrollLeft = 0
@@ -1625,7 +1787,7 @@ window.__ModuleLoader__.load({
 
       const onPointerDown = event => {
         const frame = frameRef.current
-        if (frame === null || event.button !== 0) return
+        if (frame === null || event.button !== 0 || event.pointerType === 'touch') return
         drag.current = { x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop }
         if (typeof frame.setPointerCapture === 'function') frame.setPointerCapture(event.pointerId)
         frame.style.cursor = 'grabbing'
@@ -1645,6 +1807,14 @@ window.__ModuleLoader__.load({
           frame.releasePointerCapture(event.pointerId)
         }
         frame.style.cursor = 'grab'
+      }
+
+      // Keyboard reading: at 1:1 or zoomed, the canvas frame is focusable and
+      // arrows / Page keys / Home / End pan it, so zoomed content is reachable
+      // without a pointer.
+      const onFrameKeyDown = event => {
+        const frame = frameRef.current
+        if (frame !== null) panCanvasForKey(frame, event)
       }
 
       // A caret inside the page control, drawn here rather than taken from the
@@ -1677,12 +1847,14 @@ window.__ModuleLoader__.load({
         const trigger = pagerButtonRef.current
         if (event.key === 'Escape') {
           event.preventDefault()
+          event.stopPropagation()
           setListOpen(false)
           if (trigger !== null) trigger.focus()
           return
         }
         if (event.key === 'Tab') {
-          event.preventDefault()
+          // Close the list, put focus on the trigger synchronously and let the
+          // browser's default Tab advance from there (no swallowed key press).
           setListOpen(false)
           if (trigger !== null) trigger.focus()
           return
@@ -1710,11 +1882,16 @@ window.__ModuleLoader__.load({
       const pager = pagerInfo === null || pagerInfo === undefined
         ? null
         : h('div', { ref: pagerRef, style: { ...zoomStyles.group, position: 'relative' }, onKeyDown: onPagerKeyDown },
-            h(ToolButton, { label: labels.prevPage(), onClick: pagerInfo.prev, style: { padding: 0 } }, h(ChevronLeft, {})),
+            h(ToolButton, {
+              label: labels.prevPage(),
+              onClick: pagerInfo.prev,
+              disabled: typeof pagerInfo.prev !== 'function',
+              style: { padding: 0 },
+            }, h(ChevronLeft, {})),
             h(
               ToolButton,
               {
-                label: labels.pages(),
+                label: labels.pageOf ? labels.pageOf(pagerInfo.index + 1, pagerInfo.total) : labels.pages(),
                 'aria-haspopup': 'listbox',
                 'aria-expanded': listOpen,
                 buttonRef: pagerButtonRef,
@@ -1724,7 +1901,12 @@ window.__ModuleLoader__.load({
               h('span', null, (pagerInfo.index + 1) + '/' + pagerInfo.total),
               caret,
             ),
-            h(ToolButton, { label: labels.nextPage(), onClick: pagerInfo.next, style: { padding: 0 } }, h(ChevronRight, {})),
+            h(ToolButton, {
+              label: labels.nextPage(),
+              onClick: pagerInfo.next,
+              disabled: typeof pagerInfo.next !== 'function',
+              style: { padding: 0 },
+            }, h(ChevronRight, {})),
             listOpen
               ? h(
                   'div',
@@ -1776,6 +1958,10 @@ window.__ModuleLoader__.load({
           h(DownloadIcon, {}),
         ),
       )
+      const pageVoice = pagerInfo === null || pagerInfo === undefined
+        ? ''
+        : (labels.pageOf ? labels.pageOf(pagerInfo.index + 1, pagerInfo.total) : '') +
+          (pagerInfo.items[pagerInfo.index] ? ' — ' + pagerInfo.items[pagerInfo.index] : '')
 
       return h(
         'div',
@@ -1785,6 +1971,10 @@ window.__ModuleLoader__.load({
           {
             ref: frameRef,
             style: zoomStyles.frame,
+            tabIndex: 0,
+            role: 'group',
+            'aria-label': labels.canvas ? labels.canvas() : undefined,
+            onKeyDown: onFrameKeyDown,
             onPointerDown,
             onPointerMove,
             onPointerUp: endDrag,
@@ -1806,6 +1996,49 @@ window.__ModuleLoader__.load({
             h(ToolButton, { label: labels.zoomIn(), onClick: () => zoomBy(1.25), style: { padding: 0 } }, h(PlusIcon, {})),
           ),
         ),
+        h('span', { role: 'status', 'aria-live': 'polite', style: styles.visuallyHidden }, pageVoice),
+      )
+    }
+
+    // Indeterminate progress for waits with no measurable percentage. The
+    // animation is the one thing that needs a stylesheet; it lives on a
+    // <style> element inside the state component, so it disappears with it.
+    const PROGRESS_STYLE =
+      '.dsh-drawio-progress{animation:dsh-drawio-indeterminate 1.3s ease-in-out infinite}' +
+      '@keyframes dsh-drawio-indeterminate{0%{transform:translateX(-100%)}50%{transform:translateX(120%)}100%{transform:translateX(300%)}}' +
+      '@media (prefers-reduced-motion: reduce){.dsh-drawio-progress{animation:none;width:100%;opacity:.55}}'
+
+    /** A live-announced loading state with a host-styled indeterminate bar. */
+    function LoadingState({ text, style }) {
+      return h(
+        'div',
+        { role: 'status', 'aria-live': 'polite', 'aria-busy': 'true', style: { ...styles.previewState, ...style } },
+        h('style', null, PROGRESS_STYLE),
+        h(
+          'span',
+          {
+            'aria-hidden': true,
+            style: {
+              display: 'block',
+              width: 'min(180px, 60%)',
+              height: 3,
+              borderRadius: 999,
+              overflow: 'hidden',
+              background: 'var(--dsw-alias-border-l1)',
+            },
+          },
+          h('span', {
+            className: 'dsh-drawio-progress',
+            style: {
+              display: 'block',
+              width: '40%',
+              height: '100%',
+              borderRadius: 999,
+              background: 'var(--dsw-alias-brand-primary)',
+            },
+          }),
+        ),
+        h('span', null, text),
       )
     }
 
@@ -1815,7 +2048,7 @@ window.__ModuleLoader__.load({
      * the script). The fallback keeps the previous behaviour rather than
      * leaving a hole where a diagram should be.
      */
-    function DiagramView({ xml, editorUrl, title, labels, status, style }) {
+    function DiagramView({ xml, editorUrl, title, labels, status, style, onRetry }) {
       // Three payloads reach this component: a document (a `.drawio` file, or a
       // `#R…` link), Mermaid source (`#create={"type":"mermaid"}`), and anything
       // else — CSV, above all — which only the viewer application can import.
@@ -1854,7 +2087,7 @@ window.__ModuleLoader__.load({
       // A new document starts at its first page rather than at the old index.
       React.useEffect(() => { setIndex(0) }, [pages])
       if (desktop === null) {
-        return h('p', { style: { ...styles.previewLine, minHeight: 120 } }, status.loading)
+        return h(LoadingState, { text: status.loading, style })
       }
       if (remoteMode) {
         return h(WebPreview, {
@@ -1878,14 +2111,14 @@ window.__ModuleLoader__.load({
           download,
           // A Mermaid diagram is one drawing: it has no pages to page through.
           pagerInfo: mermaid === null && total > 1
-            ? {
-                index: settled,
-                total,
-                items: pages.pages.map(entry => entry.name ?? ''),
-                prev: () => setIndex(value => (value - 1 + total) % total),
-                next: () => setIndex(value => (value + 1) % total),
-                go: position => setIndex(position),
-              }
+              ? {
+                  index: settled,
+                  total,
+                  items: pages.pages.map(entry => entry.name ?? ''),
+                  prev: settled > 0 ? () => setIndex(settled - 1) : null,
+                  next: settled < total - 1 ? () => setIndex(settled + 1) : null,
+                  go: position => setIndex(position),
+                }
             : null,
         })
       }
@@ -1897,10 +2130,19 @@ window.__ModuleLoader__.load({
         : mermaidRendered.kind === 'failed'
       if (failed) {
         const remoteAllowed = online && publicEditor && viewerUrl !== null && desktop.available === true
-        if (!remoteAllowed) return h('p', { style: styles.previewLine }, status.failed)
+        if (!remoteAllowed) {
+          return h(
+            'div',
+            { role: 'alert', style: { ...styles.previewState, ...style } },
+            h('span', null, status.failed),
+            typeof onRetry === 'function'
+              ? h('button', { type: 'button', onClick: onRetry, style: styles.inlineButton }, labels.retry ? labels.retry() : 'Retry')
+              : null,
+          )
+        }
         return h(PreviewFallback, { viewerUrl, editorUrl, title, labels, style })
       }
-      return h('p', { style: { ...styles.previewLine, minHeight: 120 } }, status.loading)
+      return h(LoadingState, { text: status.loading, style })
     }
 
     /**
@@ -2374,23 +2616,22 @@ window.__ModuleLoader__.load({
     // substitutes another face.
     const ChevronDown = () => h(SvgIcon, {}, h('path', { d: 'M3.5 5.5 L7 9 L10.5 5.5' }))
     const ChevronUp = () => h(SvgIcon, {}, h('path', { d: 'M3.5 8.5 L7 5 L10.5 8.5' }))
-    const ExpandIcon = () =>
-      h(
-        SvgIcon,
-        {},
-        h('path', { d: 'M2.5 5.5 V2.5 H5.5' }),
-        h('path', { d: 'M8.5 2.5 H11.5 V5.5' }),
-        h('path', { d: 'M2.5 8.5 V11.5 H5.5' }),
-        h('path', { d: 'M8.5 11.5 H11.5 V8.5' }),
-      )
-    // An arrow leaving its box: the destination is another application, which
-    // the row's own expand glyph (four corners) would not say.
+    // An arrow leaving its box: the destination is another application.
     const ExternalIcon = () =>
       h(
         SvgIcon,
         { size: 12 },
         h('path', { d: 'M5.5 2.5 H11.5 V8.5' }),
         h('path', { d: 'M11.5 2.5 L2.5 11.5' }),
+      )
+    // A titled window: the "View in window" entry is labelled and must not
+    // reuse the corner-frame glyph the Fit control already owns.
+    const WindowIcon = () =>
+      h(
+        SvgIcon,
+        {},
+        h('path', { d: 'M2.5 3.5 H11.5 V10.5 H2.5 Z' }),
+        h('path', { d: 'M2.5 6 H11.5' }),
       )
     // The two open destinations are editors on different machines: a monitor
     // for the installed application, a globe for the web one. A word would not
@@ -2428,6 +2669,72 @@ window.__ModuleLoader__.load({
         h('circle', { cx: 13, cy: 8, r: 1, fill: 'currentColor', stroke: 'none' }),
       )
 
+    // ---------------------------------------------------- modal layer --
+    // One stack for every dialog this module can have open. Only the top layer
+    // answers Escape/Tab, and the page scroll lock is reference-counted.
+    const modalLayerStack = []
+    let pageScrollLocks = 0
+    let pageScrollSnapshot = null
+
+    function lockPageScroll() {
+      if (typeof document === 'undefined') return
+      if (pageScrollLocks === 0) {
+        pageScrollSnapshot = {
+          body: document.body.style.overflow,
+          root: document.documentElement.style.overflow,
+        }
+        document.body.style.overflow = 'hidden'
+        document.documentElement.style.overflow = 'hidden'
+      }
+      pageScrollLocks += 1
+    }
+
+    function unlockPageScroll() {
+      if (typeof document === 'undefined') return
+      pageScrollLocks = Math.max(0, pageScrollLocks - 1)
+      if (pageScrollLocks === 0 && pageScrollSnapshot !== null) {
+        document.body.style.overflow = pageScrollSnapshot.body
+        document.documentElement.style.overflow = pageScrollSnapshot.root
+        pageScrollSnapshot = null
+      }
+    }
+
+    function pushModalLayer(layer) {
+      modalLayerStack.push(layer)
+      if (modalLayerStack.length === 1) lockPageScroll()
+    }
+
+    function popModalLayer(layer) {
+      const index = modalLayerStack.lastIndexOf(layer)
+      if (index >= 0) modalLayerStack.splice(index, 1)
+      if (modalLayerStack.length === 0) unlockPageScroll()
+    }
+
+    /** Whether the node (or an ancestor inside `boundary`) can scroll that way. */
+    function canScrollWithin(node, boundary, deltaX, deltaY) {
+      let element = node
+      while (element !== null && element !== undefined) {
+        if (element.nodeType === 1) {
+          const style = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(element) : null
+          const overflowY = style === null ? element.style.overflowY : style.overflowY
+          const overflowX = style === null ? element.style.overflowX : style.overflowX
+          if (deltaY !== 0 && (overflowY === 'auto' || overflowY === 'scroll') &&
+            element.scrollHeight - element.clientHeight > 1) {
+            if (deltaY > 0 && element.scrollTop + element.clientHeight < element.scrollHeight - 1) return true
+            if (deltaY < 0 && element.scrollTop > 1) return true
+          }
+          if (deltaX !== 0 && (overflowX === 'auto' || overflowX === 'scroll') &&
+            element.scrollWidth - element.clientWidth > 1) {
+            if (deltaX > 0 && element.scrollLeft + element.clientWidth < element.scrollWidth - 1) return true
+            if (deltaX < 0 && element.scrollLeft > 1) return true
+          }
+        }
+        if (element === boundary) break
+        element = element.parentElement
+      }
+      return false
+    }
+
     const barStyles = {
       row: {
         display: 'flex',
@@ -2455,17 +2762,6 @@ window.__ModuleLoader__.load({
         textOverflow: 'ellipsis',
         whiteSpace: 'nowrap',
       },
-      iconButton: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        border: 'none',
-        background: 'transparent',
-        color: 'var(--dsw-alias-label-secondary)',
-        cursor: 'pointer',
-        padding: 4,
-        borderRadius: 6,
-      },
       body: { borderTop: '1px solid var(--dsw-alias-border-l1)' },
       // The layer still spans the viewport so it blocks background clicks. Its
       // painted mask starts below the Desktop caption, matching the host modal
@@ -2485,11 +2781,16 @@ window.__ModuleLoader__.load({
         paddingRight: 'clamp(24px, 3vw, 64px)',
         paddingBottom: 'clamp(24px, 3vw, 64px)',
         paddingLeft: 'clamp(24px, 3vw, 64px)',
+        overscrollBehavior: 'contain',
       },
       mask: {
         position: 'absolute',
         inset: 'var(--dsh-frame-chrome-top, 0px) 0 0',
-        background: 'var(--dsw-alias-bg-mask-3)',
+        // Host modal mask: the alias mask plus the host blur token. The
+        // fallbacks keep the previous flat mask on a host without either.
+        background: 'var(--dsw-alias-bg-mask-1, var(--dsw-alias-bg-mask-3))',
+        backdropFilter: 'var(--dsw-mask-blur, none)',
+        WebkitBackdropFilter: 'var(--dsw-mask-blur, none)',
       },
       // The dialog is where a diagram is actually read, so it fills the padded
       // scrim. At 1920px that leaves roughly 58px at either side and below the
@@ -2505,33 +2806,93 @@ window.__ModuleLoader__.load({
         boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
-        background: 'var(--dsw-alias-bg-layer-1)',
-        border: '1px solid var(--dsw-alias-border-l2)',
-        borderRadius: 12,
+        background: 'var(--dsw-alias-bg-layer-2)',
+        border: 0,
+        borderRadius: 'var(--dsw-radius-panel, 12px)',
+        boxShadow: 'var(--dsw-elevation-prominent)',
         overflow: 'hidden',
+      },
+      // Host Modal header proportions: an h2 at 16/24 in the primary label
+      // colour over a 22/24/12 padding box, not the 12px card header.
+      modalHead: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        flex: 'none',
+        padding: '20px 24px 12px',
+      },
+      modalTitle: {
+        margin: 0,
+        minWidth: 0,
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+        fontSize: 16,
+        lineHeight: '24px',
+        fontWeight: 500,
+        color: 'var(--dsw-alias-label-primary)',
       },
     }
 
     function DiagramPanel({ diagram, index, total, labels }) {
       const [open, setOpen] = React.useState(false)
       const [modal, setModal] = React.useState(false)
+      const [attempt, setAttempt] = React.useState(0)
       const dialogRef = React.useRef(null)
       const closeButtonRef = React.useRef(null)
+      const scrimRef = React.useRef(null)
+      const titleId = 'drawio-modal-title-' + React.useId()
 
       React.useEffect(() => {
-        if (!modal) return
+        if (!modal) return undefined
+        const scrim = scrimRef.current
+        const layer = {}
         const previouslyFocused = document.activeElement
-        if (closeButtonRef.current !== null) closeButtonRef.current.focus()
+        pushModalLayer(layer)
+        if (closeButtonRef.current !== null) closeButtonRef.current.focus({ preventScroll: true })
+
+        // The page must not scroll under the mask. Wheel/touch over the
+        // backdrop, or over a canvas that cannot move further, is consumed
+        // here; scrollable regions inside the dialog (zoomed canvas, page
+        // list) keep their native scrolling.
+        const onWheel = event => {
+          if (event.defaultPrevented) return
+          if (canScrollWithin(event.target, scrim, event.deltaX, event.deltaY)) return
+          event.preventDefault()
+        }
+        const onTouchMove = event => {
+          if (event.defaultPrevented) return
+          // Two fingers are a pinch (native zoom), not a scroll to contain.
+          if (event.touches !== undefined && event.touches.length > 1) return
+          if (canScrollWithin(event.target, scrim, 0, 1)) return
+          event.preventDefault()
+        }
         const onKey = event => {
+          // Only the top-most dialog answers, and never a key another layer
+          // already consumed (an open page list's Escape sets defaultPrevented).
+          if (modalLayerStack[modalLayerStack.length - 1] !== layer) return
+          if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+          if (event.ctrlKey || event.altKey || event.metaKey) return
           if (event.key === 'Escape') {
+            event.preventDefault()
             setModal(false)
             return
           }
+          // Pan keys pressed while a toolbar button or the dialog itself has
+          // focus move the canvas, not the conversation behind the mask.
+          const active = document.activeElement
+          const inList = active !== null && typeof active.closest === 'function' &&
+            active.closest('[role="listbox"]') !== null
+          const canvas = inList || dialogRef.current === null
+            ? null
+            : dialogRef.current.querySelector('[role="group"][tabindex="0"]')
+          if (canvas !== null && active !== canvas) panCanvasForKey(canvas, event)
           if (event.key !== 'Tab') return
           const dialog = dialogRef.current
           if (dialog === null) return
           const focusable = Array.from(dialog.querySelectorAll(
-            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])',
           )).filter(element => element.offsetParent !== null)
           if (focusable.length === 0) {
             event.preventDefault()
@@ -2540,23 +2901,36 @@ window.__ModuleLoader__.load({
           }
           const first = focusable[0]
           const last = focusable[focusable.length - 1]
-          const active = document.activeElement
-          if (!dialog.contains(active)) {
+          const current = document.activeElement
+          if (!dialog.contains(current)) {
             event.preventDefault()
             first.focus()
-          } else if (event.shiftKey && active === first) {
+          } else if (event.shiftKey && (current === first || current === dialog)) {
             event.preventDefault()
             last.focus()
-          } else if (!event.shiftKey && active === last) {
+          } else if (!event.shiftKey && (current === last || current === dialog)) {
             event.preventDefault()
             first.focus()
           }
         }
+        if (scrim !== null) {
+          scrim.addEventListener('wheel', onWheel, { passive: false })
+          scrim.addEventListener('touchmove', onTouchMove, { passive: false })
+        }
         window.addEventListener('keydown', onKey)
         return () => {
           window.removeEventListener('keydown', onKey)
+          if (scrim !== null) {
+            scrim.removeEventListener('wheel', onWheel)
+            scrim.removeEventListener('touchmove', onTouchMove)
+          }
+          popModalLayer(layer)
           if (previouslyFocused !== null && typeof previouslyFocused.focus === 'function' && previouslyFocused.isConnected) {
-            previouslyFocused.focus()
+            try {
+              previouslyFocused.focus({ preventScroll: true })
+            } catch {
+              previouslyFocused.focus()
+            }
           }
         }
       }, [modal])
@@ -2574,23 +2948,21 @@ window.__ModuleLoader__.load({
           h('span', { style: barStyles.subtitle }, labels.subtitle()),
         ),
         h(
-          'button',
+          ToolButton,
           {
-            type: 'button',
-            style: barStyles.iconButton,
-            title: labels.modal(),
-            'aria-label': labels.modal(),
+            plain: true,
+            label: labels.modal(),
             onClick: () => setModal(true),
+            style: { width: 'auto', padding: '0 8px', gap: 6, fontSize: 12 },
           },
-          h(ExpandIcon, {}),
+          h(WindowIcon, {}),
+          h('span', null, labels.modal()),
         ),
         h(
-          'button',
+          ToolButton,
           {
-            type: 'button',
-            style: barStyles.iconButton,
-            title: open ? labels.collapse() : labels.expand(),
-            'aria-label': open ? labels.collapse() : labels.expand(),
+            plain: true,
+            label: open ? labels.collapse() : labels.expand(),
             'aria-expanded': open,
             onClick: () => setOpen(value => !value),
           },
@@ -2620,8 +2992,10 @@ window.__ModuleLoader__.load({
         modal
           ? h(
               'div',
-              { style: barStyles.scrim, onClick: () => setModal(false) },
-              h('div', { style: barStyles.mask, 'aria-hidden': true }),
+              { ref: scrimRef, style: barStyles.scrim },
+              // The mask is a sibling of the dialog, not its ancestor: only a
+              // click that both starts and ends on the backdrop dismisses.
+              h('div', { style: barStyles.mask, 'aria-hidden': true, onClick: () => setModal(false) }),
               h(
                 'div',
                 {
@@ -2629,23 +3003,20 @@ window.__ModuleLoader__.load({
                   ref: dialogRef,
                   role: 'dialog',
                   'aria-modal': 'true',
-                  'aria-label': title,
+                  'aria-labelledby': titleId,
                   tabIndex: -1,
-                  onClick: event => event.stopPropagation(),
                 },
                 h(
                   'div',
-                  { style: styles.head },
-                  h('span', null, title),
+                  { style: barStyles.modalHead },
+                  h('h2', { id: titleId, style: barStyles.modalTitle }, title),
                   h(
-                    'button',
+                    ToolButton,
                     {
-                      type: 'button',
-                      style: barStyles.iconButton,
-                      ref: closeButtonRef,
+                      plain: true,
+                      label: labels.close(),
+                      buttonRef: closeButtonRef,
                       onClick: () => setModal(false),
-                      'aria-label': labels.close(),
-                      title: labels.close(),
                     },
                     h(CloseIcon, {}),
                   ),
@@ -2654,12 +3025,17 @@ window.__ModuleLoader__.load({
                 // loading buys nothing here; the shared frame still waits for a
                 // real box and rebuilds itself if that box changes.
                 h(DiagramView, {
+                  key: 'drawio-dialog-' + attempt,
                   editorUrl: diagram.editorUrl,
                   xml: diagram.xml,
                   title,
                   labels,
-                  status: { loading: labels.pending(), failed: labels.failed() },
+                  status: {
+                    loading: labels.rendering ? labels.rendering() : labels.pending(),
+                    failed: labels.renderFailed ? labels.renderFailed() : labels.failed(),
+                  },
                   style: { flex: 1, minHeight: 0 },
+                  onRetry: () => setAttempt(value => value + 1),
                 }),
               ),
             )
@@ -2679,12 +3055,23 @@ window.__ModuleLoader__.load({
     function SavedDiagramPanel({ path, sessionId, index, total, labels }) {
       const status = useDesktopStatus()
       const editorBase = status === null ? undefined : status.baseUrl
+      const readerReady = React.useSyncExternalStore(
+        subscribeWorkspaceReader, workspaceReaderReady, workspaceReaderReady,
+      )
       const [state, setState] = React.useState({ phase: 'loading' })
 
       React.useEffect(() => {
         let active = true
         const controller = new AbortController()
         setState({ phase: 'loading' })
+        // The remote may arrive after the first render. Stay in the loading
+        // state until it does; the reader-ready store re-runs this effect.
+        if (!readerReady) {
+          return () => {
+            active = false
+            controller.abort()
+          }
+        }
         void readWorkspaceDiagram(sessionId, path, controller.signal).then(result => {
           if (!active) return
           if (result === null || result === undefined || result.ok !== true) {
@@ -2715,7 +3102,7 @@ window.__ModuleLoader__.load({
           active = false
           controller.abort()
         }
-      }, [sessionId, path, editorBase])
+      }, [sessionId, path, editorBase, readerReady])
 
       const title = total > 1 ? `${labels.title()} ${labels.index(index, total)}` : labels.title()
       if (state.phase === 'ready') {
@@ -2995,12 +3382,14 @@ window.__ModuleLoader__.load({
       const restoreRef = React.useRef(null)
       const [position, setPosition] = React.useState(null)
       const [hot, setHot] = React.useState(null)
+      const anchorNode = node => {
+        anchorRef.current = node
+      }
+      // A host element takes `ref`; a function component (our ToolButton)
+      // takes it as the ordinary `anchorRef` prop, which also avoids the
+      // React 18 "function components cannot be given refs" warning.
       const anchorElement = React.isValidElement(anchor)
-        ? React.cloneElement(anchor, {
-            ref: node => {
-              anchorRef.current = node
-            },
-          })
+        ? React.cloneElement(anchor, typeof anchor.type === 'string' ? { ref: anchorNode } : { anchorRef: anchorNode })
         : anchor
 
       const restoreFocus = () => {
@@ -3159,7 +3548,6 @@ window.__ModuleLoader__.load({
       const download = useDiagramDownload(editorUrl, xml)
       const desktop = useOpenDesktopXml(xml)
       const [menuOpen, setMenuOpen] = React.useState(false)
-      const [hot, setHot] = React.useState(false)
 
       const items = []
       if (download.state !== 'none') {
@@ -3198,22 +3586,17 @@ window.__ModuleLoader__.load({
       const failed = desktop.phase === 'failed'
       const status = desktop.phase === 'idle' ? '' : openPhaseLabel(desktop.phase, labels)
       const trigger = h(
-        'button',
+        ToolButton,
         {
-          type: 'button',
-          style: {
-            ...styles.overflowButton,
-            background: menuOpen || hot ? 'var(--dsw-alias-interactive-bg-hover)' : 'transparent',
-          },
+          plain: true,
+          label: labels.more(),
           title: failed && desktop.reason !== '' ? desktop.reason : labels.more(),
-          'aria-label': labels.more(),
           'aria-haspopup': 'menu',
           'aria-expanded': menuOpen ? 'true' : 'false',
-          onMouseEnter: () => setHot(true),
-          onMouseLeave: () => setHot(false),
-          onFocus: () => setHot(true),
-          onBlur: () => setHot(false),
           onClick: () => setMenuOpen(value => !value),
+          style: menuOpen
+            ? { background: 'var(--dsw-alias-interactive-bg-active)', color: 'var(--dsw-alias-label-primary)' }
+            : undefined,
         },
         h(MoreIcon, {}),
       )
@@ -3434,9 +3817,9 @@ window.__ModuleLoader__.load({
           if (files === undefined || typeof files.readBytes !== 'function') return
           scope.effect(() => {
             const reader = (sessionId, path, signal) => files.readBytes(sessionId, path, {}, signal)
-            workspaceFileReader = reader
+            setWorkspaceFileReader(reader)
             return () => {
-              if (workspaceFileReader === reader) workspaceFileReader = null
+              if (workspaceFileReader === reader) setWorkspaceFileReader(null)
             }
           }, 'drawio: workspace diagram files')
         })

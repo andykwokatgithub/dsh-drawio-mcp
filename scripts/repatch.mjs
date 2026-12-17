@@ -3,19 +3,19 @@
  * Re-applies the DSHPATCH edits to the vendored @drawio/mcp server.
  *
  * A plain `npm install` in runtime/ overwrites node_modules and silently
- * reverts them, which brings back the stock note telling the model to paste a
- * three-kilobyte URL into every reply. Run this after any reinstall; it is
- * idempotent and exits non-zero if the upstream text no longer matches.
+ * reverts them, which brings back the stock result notes and drops the
+ * file-level tools. Run this after any reinstall; it is idempotent and exits
+ * non-zero if the upstream text no longer matches.
  *
  * Edits are grouped per file. Every edit this bundle makes lives inside
  * node_modules, so each one needs a group here — a second file is a second
  * group, not a second script — and `pages.js` starts carrying its own edits as
  * soon as a tool needs a write path.
  *
- * The last index.js edit routes Mermaid and CSV through the draw.io desktop CLI
- * so the tools emit a #R XML link instead of the #create= recipe. Its module
- * lives at runtime/normalize-via-cli.mjs, outside node_modules, so a reinstall
- * keeps it.
+ * The edits include the file-level tools, the set_page backup path, and the
+ * route that turns Mermaid/CSV sources into #R XML through the draw.io desktop
+ * CLI. Their modules live under runtime/, outside node_modules, so a reinstall
+ * keeps them.
  *
  * Run: node scripts/repatch.mjs
  */

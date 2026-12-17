@@ -19,7 +19,7 @@
 // Page replacement reuses pages.js — the same parser and the same atomic write
 // that set_page uses — so both entry points behave identically.
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { runDrawio } from "./normalize-via-cli.mjs";
 import { exportDiagram } from "./export-diagram.mjs";
@@ -93,7 +93,7 @@ export async function saveDiagram({ filePath: rawPath, content, mode = "create",
     summary.bytes = Buffer.byteLength(text, "utf8");
     summary.pages = 1;
     summary.pageIndex = 0;
-    summary.pageName = page ?? "Page-1";
+    summary.pageName = typeof page === "string" && page !== "" && !/^\d+$/.test(page) ? page : "Page-1";
   }
   else
   {
@@ -101,6 +101,10 @@ export async function saveDiagram({ filePath: rawPath, content, mode = "create",
     const diagrams = parseDiagrams(before);
     const target = isBlankPageRequest(page) ? diagrams[0] : findPage(diagrams, page);
     const previous = decompressDiagram(target.body);
+    // The skipped branch has to describe the same page as the written branch:
+    // set_page prints this index, and the turn projection reads that line.
+    summary.pageIndex = target.index;
+    summary.pageName = target.attrs.name ?? null;
 
     if (normalizeModel(previous) === normalizeModel(xml))
     {
@@ -115,8 +119,6 @@ export async function saveDiagram({ filePath: rawPath, content, mode = "create",
 
       summary.wrote = true;
       summary.diff = diffModels(previous, xml);
-      summary.pageIndex = target.index;
-      summary.pageName = target.attrs.name ?? null;
     }
 
     summary.bytes = statSync(filePath).size;
@@ -220,10 +222,32 @@ export function writeAtomic(filePath, data)
  */
 export function backup(filePath)
 {
-  const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
-  const target = filePath + ".bak-" + stamp;
+  // Milliseconds keep ordinary consecutive edits apart; COPYFILE_EXCL plus a
+  // numeric suffix keeps two writes in the same millisecond from overwriting
+  // the earlier backup (and losing the state before it).
+  const stamp = new Date().toISOString().replace(/[-:T.Z]/g, "").slice(0, 17);
+  const base = filePath + ".bak-" + stamp;
+  let target = base;
 
-  copyFileSync(filePath, target);
+  for (let attempt = 1; ; attempt += 1)
+  {
+    try
+    {
+      copyFileSync(filePath, target, constants.COPYFILE_EXCL);
+      break;
+    }
+    catch (error)
+    {
+      if (error !== null && typeof error === "object" && error.code === "EEXIST" && attempt < 1000)
+      {
+        target = base + "-" + attempt;
+        continue;
+      }
+
+      throw error;
+    }
+  }
+
   pruneBackups(filePath);
 
   return target;
