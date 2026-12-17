@@ -57,6 +57,12 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
 
+      - name: Install test tooling
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Prepare the pinned runtime
+        run: npm run prepare-runtime
+
       - name: The release tag must name the manifest version
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}

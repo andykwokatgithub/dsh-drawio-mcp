@@ -20,6 +20,14 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
+      # Root devDependency (js-yaml) makes the patch-YAML check run for real;
+      # both installs are needed before the tests, as in a fresh checkout.
+      - name: Install test tooling
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Prepare the pinned runtime
+        run: npm run prepare-runtime
+
       - name: Syntax
         run: node --check index.js && node --check client.js
 
@@ -67,7 +75,8 @@ jobs:
               'runtime/assets/manifest.json', 'runtime/assets/LICENSE-DRAWIO.txt',
               'runtime/assets/LICENSE-MERMAID.txt',
               'runtime/node_modules/@drawio/mcp/src/index.js',
-              'scripts/prepare-runtime.mjs', 'scripts/repatch.mjs', 'scripts/test-runtime.mjs'];
+              'scripts/prepare-runtime.mjs', 'scripts/repatch.mjs', 'scripts/test-runtime.mjs',
+              'scripts/test-client.mjs'];
             const missing = need.filter(f => !files.includes(f));
             if (missing.length) { console.error('missing from tarball: ' + missing.join(', ')); process.exit(1) }
             console.log(files.length + ' files, required entries present');

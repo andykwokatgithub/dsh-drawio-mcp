@@ -46,8 +46,8 @@
 每个**本地渲染**的预览（Desktop 渲染或随包 viewer）自带控件：缩放、适应 / 1:1
 互切、拖拽平移、多页时显示页面列表，以及一个**下载 .drawio** 图标按钮：它把这份
 图表的完整 `.drawio` 源文件保存到本地，不经过 Host、不需要命令行、也不依赖任何
-安装。Mermaid 的 `#create=` 链接没有 `.drawio` 源文件，对应按钮下载 `.mmd` 源文件
-（**下载源文件**）。按钮的提示文字与无障碍名称写明下载内容，并带有悬停、按下与
+安装。Mermaid 或 CSV 的 `#create=` 链接没有 `.drawio` 源文件，对应按钮下载 `.mmd`
+或 `.csv` 源文件（**下载源文件**）。按钮的提示文字与无障碍名称写明下载内容，并带有悬停、按下与
 键盘聚焦状态。在线网页查看器模式使用它自己的工具栏。
 
 这条工具栏居在图的下方中间，**任何缩放比例下都不动**。缩放时不跟着跑：控件在用户
@@ -154,20 +154,21 @@ XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频
 | 侧栏显示 XML 而不是图 | profile 没有侧栏文档预览包。若只是在线查看器不可达：有 Desktop 时 Host 会用 CLI 渲染；无 Desktop 时点预览底部的“本地预览”，或断网后自动使用随包 viewer。 |
 | 无 Desktop 时预览转圈或空白 | 在线路径优先使用 `viewer.diagrams.net`；网络被拦截时点预览底部的“本地预览”。离线时使用随包 viewer/Mermaid；CSV 使用本地简化表格。 |
 | `export_diagram` / `convert_diagram` / `arrange_diagram` 说 draw.io 未安装 | 这些工具需要 Desktop CLI。CLI 依次在 `drawioCli`、`DRAWIO_CLI`、常见安装位置和 `PATH` 中查找；先用 `draw.io.exe -V` 确认，便携版请在 Host 行配置 `drawioCli`。也可以在网页版手动导出/转换/布局。 |
-| 第一次 `search_shapes` 很慢 | 它要下载约 4.8 MB 的图形索引，之后在进程内缓存。 |
+| 第一次 `search_shapes` 很慢 | 首次使用会下载约 4.8 MB 的图形索引；进程内保留内存缓存，按用户落盘的缓存之后每次启动用 ETag 重验证。 |
 | 新发布的版本从镜像源装不上 | 镜像对新包有同步延迟；把 `npm_config_registry` 指向 `https://registry.npmjs.org`，或稍等。 |
 
 ## 实现细节
 
 ### 工作原理
 
-每次 `open_drawio_*` 调用都会把图表 deflate 压缩、base64 编码进 URL fragment，然后
-把该 URL 返回。本插件自己的 Host/MCP 不接收图表正文，fragment 由浏览器端的
-draw.io 解析。浏览器端的渲染顺序是：有 Desktop 时用本机 CLI；无 Desktop 且在线时
-用 `viewer.diagrams.net`（编辑/导出点开 `app.diagrams.net`）；离线时用随包
-viewer/Mermaid/CSV 表格。只有前两种网页路径会把 fragment 交给 draw.io 站点。
-返回之前，服务器会修复并规范化 XML——泄漏的 tool-call 标签、未转义字符、边关系、
-缺失的边几何、过小的容器。
+每次 `open_drawio_*` 调用返回一个带 fragment 的 draw.io URL：MCP 服务器把工具的
+`content` 参数压缩编码后放进 fragment，由浏览器解码。浏览器端的渲染顺序是：有
+Desktop 时用本机 CLI；无 Desktop 且在线时用 `viewer.diagrams.net`（编辑/导出点开
+`app.diagrams.net`）；离线时用随包 viewer/Mermaid/CSV 表格。只有网页路径会把
+fragment 交给 draw.io 站点；有 Desktop 时，客户端把图表 XML POST 给本插件自己的
+Host 路由（`/drawio/render`、`/drawio/open`），由本机 Desktop CLI 处理。返回之前，
+服务器会修复并规范化 XML——泄漏的 tool-call 标签、未转义字符、边关系、缺失的边
+几何、过小的容器。
 
 客户端半边（`client.js`）贡献两个扩展点：
 
@@ -214,8 +215,8 @@ SVG，只保留结果，并保留自己的控件——`−`、**适应 / 1:1**�
 
 Mermaid 生成的图走的是另一种链接——`#create={"type":"mermaid",…}`，里面是源码而
 不是文档。有 Desktop 时，MCP 工具会先在服务端把它转成 XML；没有 Desktop 时，在线
-交给网页查看器；离线由随包的 Mermaid 11.17.2 渲染，并与文档预览共用同一套表面、
-缩放控件与页列表。draw.io 自己的导入器从 viewer 脚本里拿不到（没有暴露解析器），
+交给网页查看器；离线由随包的 Mermaid 11.17.2 渲染，并与文档预览共用同一套表面与
+缩放控件（一张图，没有页列表）。draw.io 自己的导入器从 viewer 脚本里拿不到（没有暴露解析器），
 两边输出的差别只在样式。`create=` 的 **CSV** 链接：在线交给网页查看器；离线只显示
 本地简化表格，不能还原 draw.io 的自动布局与样式。
 
@@ -318,8 +319,8 @@ PDF），或走 **在网页版中打开** / **在桌面版打开**，那里由�
 
 ### 脚本
 
-只有 `prepare-runtime.mjs`、`repatch.mjs`、`validate.mjs` 和 `test-runtime.mjs`
-会随包发布，其余是仓库里的开发工具。
+只有 `prepare-runtime.mjs`、`repatch.mjs`、`validate.mjs`、`test-runtime.mjs`
+和 `test-client.mjs` 会随包发布，其余是仓库里的开发工具。
 
 | 脚本 | 用途 |
 |---|---|
@@ -327,8 +328,9 @@ PDF），或走 **在网页版中打开** / **在桌面版打开**，那里由�
 | `theme.mjs` | 用调色板（`dark`、`mono`）重绘 `.drawio` 文件而不动几何 |
 | `repatch.mjs` | `npm install` 之后重新施加仓库内的改动；幂等 |
 | `prepare-runtime.mjs` | 在 `runtime/` 里 `npm ci` + `repatch.mjs`；`prepack` 入口 |
-| `validate.mjs` | 校验清单、locale、patch YAML（含 `!!js`）、图标与随包资源哈希 |
-| `test-runtime.mjs` | 校验 Host 配置 schema、路径约束和配置的 CLI 解析 |
+| `validate.mjs` | 校验清单、locale、patch YAML（含 `!!js`）、图标与随包资源哈希；缺少 `js-yaml` 时失败 |
+| `test-runtime.mjs` | 校验 Host 配置 schema、路径约束、配置的 CLI 解析、保存/备份行为、导出路径解析和 413 路由响应 |
+| `test-client.mjs` | 用事件夹具校验客户端 `drawioTurn` 投影（不需要浏览器） |
 | `probe.mjs` | 不启动 DSH，直接握手 stdio 服务器并列出工具 |
 | `inspect-url.mjs` | 解码分享出去的 draw.io 链接并打印其标签 |
 | `session-timeline.cjs` | 打印某个已存会话的工具时间线（用于排查"为什么没发生"） |
@@ -336,7 +338,7 @@ PDF），或走 **在网页版中打开** / **在桌面版打开**，那里由�
 
 ### 仓库内的补丁
 
-`runtime/node_modules/@drawio/mcp/src/index.js` 里带了三处
+`runtime/node_modules/@drawio/mcp/src/index.js` 里带了十二处
 `DSHPATCH(drawio-mcp-dsh)` 改动：
 
 1. 每个 `open_drawio_*` 结果结尾的文字。上游让模型把 URL 交给用户，而对话卡片
@@ -347,22 +349,26 @@ PDF），或走 **在网页版中打开** / **在桌面版打开**，那里由�
    于是工具返回 `#R` 而不是 `#create={...}`。`#create=` 是"让 draw.io 在浏览器里
    现转的配方"而不是图：预览要显示它，就得自带一个 Mermaid 渲染器，版本还会和编辑器
    漂移。转换之后编辑器打开的是真正的文档，预览画的也是同一个东西。
+4. 四个文件级工具——`save_diagram`、`export_diagram`、`convert_diagram`、
+   `arrange_diagram`——的描述与处理分支（共八处），以及 `set_page` 改走
+   `save_diagram` 的 replace 路径，让页面改写先备份并返回 cell 级 diff。
 
-任何安装都会覆盖这三处——`npm run prepare-runtime` 会重新施加，`scripts/repatch.mjs`
+任何安装都会覆盖这些改动——`npm run prepare-runtime` 会重新施加，`scripts/repatch.mjs`
 在施加失败时以非零退出，避免留下未打补丁的服务器。每处补丁靠自己的哨兵字符串识别，
 所以文件里已有旧补丁时，新补丁仍会补上。改完重启 DSH 让子进程重载。
 
 ## 已知限制
 
-- `open_drawio_*` 只返回链接，从不写文件。会写盘的是四个工具：`save_diagram`
+- `open_drawio_*` 只返回链接，从不写文件。会写盘的是五个工具：`save_diagram`
   写 `.drawio`（`create` 默认拒绝覆盖，`replace` 先备份再改并返回 cell 级 diff，
-  `png` / `verify` 经命令行渲染），`export_diagram` 把已保存文件导成 svg / png /
+  `png` / `verify` 经命令行渲染），`set_page` 改写已有文档的一页（先备份，再返回
+  cell 级 diff），`export_diagram` 把已保存文件导成 svg / png /
   pdf / html / xml / jpg / json，`convert_diagram` 把 draw.io 能打开的文件转成
   `.drawio`，`arrange_diagram` 整理已保存文档的某一页。后三个需要 draw.io
   Desktop，`save_diagram` 的 `png` / `verify` 也需要；覆盖已有目标时都会先备份。
 - 打开的图永远是新的未命名图，无法修改保存在云端的文件。
 - 页面工具只接受以 `.drawio` 或 `.xml` 结尾的本地路径。
-- 预览工具栏的下载按钮保存的是 `.drawio` 源文件（Mermaid 为 `.mmd` 源文件），
+- 预览工具栏的下载按钮保存的是 `.drawio` 源文件（Mermaid 为 `.mmd`、CSV 为 `.csv` 源文件），
   不再导出 SVG。要 SVG 或 PDF / PNG 等成品，用 `export_diagram`（draw.io
   命令行），或 `scripts/render.mjs`（无头 Edge，不需要命令行）。
 - 预览是只读的，并按 **Desktop → 网页版 → 随包 viewer** 的顺序选择渲染器。有
@@ -384,11 +390,14 @@ PDF），或走 **在网页版中打开** / **在桌面版打开**，那里由�
 ```bash
 git clone https://github.com/andykwokatgithub/dsh-drawio-mcp
 cd dsh-drawio-mcp
+npm install               # 安装根目录开发依赖（js-yaml），用于 patch 校验
 npm run prepare-runtime   # 把 vendored 服务器装进 runtime/
 npm test                  # 语法 + 清单、locale、patch、图标、资源校验
 ```
 
-`npm test` 就是 CI 跑的那套检查。改 `cordis.patch.yml` 时必须保证 MCP 行里没有绝对
+CI 在 Node 22.19.0 与 22.x 上跑同样的三个脚本，并额外做语法检查、绝对路径 grep、
+构建脚本和 tarball 内容检查；`npm test` 还会检查 `runtime/normalize-via-cli.mjs`
+的语法，但不跑这些 CI 专属检查。改 `cordis.patch.yml` 时必须保证 MCP 行里没有绝对
 路径——CI 会 grep；改 `client.js` 应该在活的 DSH 里试，因为客户端半边只存在于 Web
 UI 之中。
 
@@ -417,12 +426,13 @@ commit。
 
 ## 安全说明
 
-- **本插件的 Host/MCP 不接收图表正文，但网页版路径会把 fragment 交给 draw.io
-  站点。** fragment 不随 HTTP 请求上传；随包 viewer/Mermaid/CSV 表格和 Desktop
-  CLI 都在本机处理。无 Desktop 且在线时，只读查看器是 `viewer.diagrams.net`，
-  编辑/导出是 `app.diagrams.net`；这些站点会接触图表内容。敏感图优先装 Desktop，
-  或把 `baseUrl` 指向可信自建实例（内联预览会走随包 viewer）。`search_shapes`
-  的图形索引、ELK 包和图标服务仍可能访问外部源。
+- **图表去向取决于路径。** MCP 服务器把压缩后的图表放进返回链接的 URL fragment；
+  fragment 不随 HTTP 请求上传，由对话卡片与侧栏在浏览器里解码。有 Desktop 时，
+  客户端把图表 XML POST 给本插件自己的 Host 路由（`/drawio/render`、`/drawio/open`），
+  由本机 Desktop CLI 处理。无 Desktop 且在线时，只读查看器是
+  `viewer.diagrams.net`，编辑/导出是 `app.diagrams.net`；这些站点会接触图表内容。
+  敏感图优先装 Desktop，或把 `baseUrl` 指向可信自建实例（内联预览会走随包 viewer）。
+  `search_shapes` 的图形索引、ELK 包和图标服务仍可能访问外部源。
 - **文件工具会读写 agent 指定的文件。** `list_pages`、`get_page`、`set_page`、
   `save_diagram`、`export_diagram`、`convert_diagram` 和 `arrange_diagram` 接受
   `.drawio` / `.xml` 路径（`convert_diagram` 还会读 `.vsdx`、`.mmd`、`.csv`）；
@@ -431,10 +441,12 @@ commit。
   该进程可触及的匹配文件。`runtime/normalize-via-cli.mjs` 和这些写路径直接使用
   `node:fs`。把图表路径当作 agent 提出的其他本机写操作一样对待；需要严格限制时
   不要向不受信任的 agent 暴露这些工具，或使用隔离的 DSH profile/账号。
-- **CLI 在本机运行。** 四个写文件工具会用私有的 Electron profile 启动已安装的
-  draw.io Desktop 命令行，处理 agent 指定的路径和临时副本。文档引用的远程图片或
-  素材库可能被下载，和在 draw.io 里打开一样；本地 CLI 不上传文档。*在桌面版打开*
-  改用用户自己的 profile 启动应用，这样已打开的窗口会收到文件。
+- **CLI 在本机运行。** 需要 CLI 的操作（`export_diagram`、`convert_diagram`、
+  `arrange_diagram`，以及带 `png` / `verify` 的 `save_diagram`）会用私有的
+  Electron profile 启动已安装的 draw.io Desktop 命令行，处理 agent 指定的路径和
+  临时副本。文档引用的远程图片或素材库可能被下载，和在 draw.io 里打开一样；本地
+  CLI 不上传文档。*在桌面版打开* 改用用户自己的 profile 启动应用，这样已打开的
+  窗口会收到文件。
 - **桌面动作限定在 Host 侧。** `/drawio/status`、`/drawio/render`、`/drawio/open`
   和 `/drawio/open-file` 都是仅限 owner 的 Host 路由。卡片只提交图表 XML，从不提交
   路径；渲染只写入插件自己缓存目录下的生成文件。侧栏提交 `dsh-resource://file/
@@ -442,7 +454,7 @@ commit。
   符号链接。两条 `/drawio/assets/*` 静态资源路由只要求认证，不发用户数据。
 - **写入是原子且结构化的。** `set_page` 拒绝包含 `<diagram>` 的内容，并通过临时文件
   加 rename 写入，所以失败的编辑不会截断原文件。
-  `save_diagram`、`convert_diagram` 和 `arrange_diagram` 覆盖已有目标时先备份。
+  `save_diagram`、`set_page`、`convert_diagram` 和 `arrange_diagram` 覆盖已有目标时先备份。
 - **默认不弹浏览器。** `openBrowser` 未设置时跟随 `DRAWIO_BROWSER`，出厂为 off；
   只有卡片和侧栏自己的按钮会打开网页版或桌面应用。headless / SDK / ACP profile
   可显式设 `openBrowser: true`，让 `open_drawio_*` 直接打开系统浏览器。

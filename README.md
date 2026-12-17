@@ -11,7 +11,7 @@
 Mounts the official [draw.io MCP server](https://github.com/jgraph/drawio-mcp)
 (`@drawio/mcp`) as a stdio MCP server inside DeepSeek Harness, and renders what
 it returns in the conversation: an inline card, a collapsible panel at the turn
-tail, and a sidebar preview for saved `.drawio` files. The agent draws with ten
+tail, and a sidebar preview for saved `.drawio` files. The agent draws with twelve
 tools under `mcp__drawio__*`; you look at the result without leaving the chat, and
 no browser tab opens unless you ask for one.
 
@@ -49,8 +49,8 @@ Every locally rendered preview (Desktop render or the bundled viewer) carries it
 own controls: zoom, a Fit / 1:1 toggle, drag to pan, the page list when a file
 holds more than one page, and a **Download .drawio** icon button: it saves the
 complete `.drawio` document, with no Host round trip, no CLI and nothing to
-install. A Mermaid `#create=` link has no `.drawio` document, so its button is
-**Download source** and saves the `.mmd` source. The button names itself in a
+install. A Mermaid or CSV `#create=` link has no `.drawio` document, so its button is
+**Download source** and saves the `.mmd` or `.csv` source. The button names itself in a
 tooltip and to a screen reader, and carries hover, press and keyboard-focus
 states. The online web viewer uses its own toolbar instead.
 
@@ -177,22 +177,23 @@ round trip every time costs more than the tokens.
 | The sidebar shows XML text instead of the diagram | The profile has no sidebar document-preview package. If only the online viewer is unreachable: with Desktop, the Host renders through the CLI; without it, click **Preview locally** at the bottom, or let the bundled viewer take over. |
 | A preview spins or stays blank without Desktop | The online path uses `viewer.diagrams.net` first; click **Preview locally** if that is blocked. Offline uses the bundled viewer/Mermaid, and CSV uses a local simplified table. |
 | `export_diagram` / `convert_diagram` / `arrange_diagram` says draw.io is not installed | These tools need the Desktop CLI. It is looked up through `drawioCli`, `DRAWIO_CLI`, the usual install locations, then `PATH`. Check `draw.io.exe -V`; set `drawioCli` on the Host row for a portable install, or use the web app manually. |
-| `search_shapes` is slow the first time | It downloads a ≈4.8 MB shape index once, then caches it for the process. |
+| `search_shapes` is slow the first time | It downloads the ≈4.8 MB shape index on first use; the process keeps it in memory and a per-user disk cache revalidates it with ETag on later starts. |
 | A newly published version does not install from a mirror registry | Mirrors lag newly published packages; point `npm_config_registry` at `https://registry.npmjs.org` or wait. |
 
 ## Internals
 
 ### How it works
 
-Each `open_drawio_*` call deflates the diagram, base64-encodes it into the URL
-fragment, and hands back that URL. This plugin's Host/MCP never receives the
-diagram body; the fragment is decoded by draw.io in the client. The browser
-renders in this order: the installed Desktop CLI; with no Desktop and online,
-`viewer.diagrams.net` (edit/export opens `app.diagrams.net`); offline, the bundled
-viewer/Mermaid/CSV table. Only the first two web paths hand the fragment to a
-draw.io site. Beforehand the server repairs and normalizes the XML — leaked
-tool-call tags, unescaped characters, edge parenting, missing edge geometry,
-undersized containers.
+Each `open_drawio_*` call returns a draw.io URL whose fragment carries the
+diagram: the MCP server compresses and encodes the tool's `content` argument and
+puts it in that fragment. The browser decodes it and renders in this order: the
+installed Desktop CLI; with no Desktop and online, `viewer.diagrams.net`
+(edit/export opens `app.diagrams.net`); offline, the bundled viewer/Mermaid/CSV
+table. Only the web paths hand the fragment to a draw.io site. With Desktop, the
+Client POSTs the diagram XML to this plugin's own Host routes (`/drawio/render`,
+`/drawio/open`), which process it locally through the Desktop CLI. Beforehand
+the server repairs and normalizes the XML — leaked tool-call tags, unescaped
+characters, edge parenting, missing edge geometry, undersized containers.
 
 The client half (`client.js`) adds two contributions:
 
@@ -249,8 +250,8 @@ preview mode uses the viewer's own toolbar.
 A Mermaid diagram arrives the other way — `#create={"type":"mermaid",…}`, source
 text rather than a document. With Desktop, the MCP tool converts it to XML first;
 without Desktop and online, the web viewer handles it; offline, the bundled
-Mermaid 11.17.2 renders it on the same surface, zoom controls and page list as a
-document. draw.io's own importer is not reachable from the viewer script, so
+Mermaid 11.17.2 renders it on the same surface and zoom controls as a document
+(one drawing, so no page list). draw.io's own importer is not reachable from the viewer script, so
 its output differs from Mermaid's by styling only. A `create=` **CSV** link is
 shown by the web viewer when online; offline it falls back to a simplified local
 table that does not reproduce draw.io's layout or styling.
@@ -372,8 +373,8 @@ right and one that has a line through a box.
 
 ### Scripts
 
-Only `prepare-runtime.mjs`, `repatch.mjs`, `validate.mjs` and
-`test-runtime.mjs` are published; the rest are development tools in this
+Only `prepare-runtime.mjs`, `repatch.mjs`, `validate.mjs`, `test-runtime.mjs`
+and `test-client.mjs` are published; the rest are development tools in this
 repository.
 
 | Script | Purpose |
@@ -382,8 +383,9 @@ repository.
 | `theme.mjs` | Re-skin a `.drawio` file with a palette (`dark`, `mono`) without touching geometry |
 | `repatch.mjs` | Re-apply the vendored edits after `npm install`; idempotent |
 | `prepare-runtime.mjs` | `npm ci` in `runtime/` + `repatch.mjs`; the `prepack` entry point |
-| `validate.mjs` | Check the manifest, locales, patch YAML (including `!!js`), icon and bundled asset hashes |
-| `test-runtime.mjs` | Check the Host config schema, path containment and configured CLI resolution |
+| `validate.mjs` | Check the manifest, locales, patch YAML (including `!!js`), icon and bundled asset hashes; fails if `js-yaml` is not installed |
+| `test-runtime.mjs` | Check the Host config schema, path containment, configured CLI resolution, save/backup behaviour, export path resolution and the 413 route response |
+| `test-client.mjs` | Check the Client `drawioTurn` projection against event fixtures (no browser) |
 | `probe.mjs` | Handshake the stdio server and list its tools without DSH |
 | `inspect-url.mjs` | Decode a shared draw.io link and print its labels |
 | `session-timeline.cjs` | Print one stored session's tool timeline (for "why didn't X happen") |
@@ -391,7 +393,7 @@ repository.
 
 ### Vendored patch
 
-`runtime/node_modules/@drawio/mcp/src/index.js` carries three
+`runtime/node_modules/@drawio/mcp/src/index.js` carries twelve
 `DSHPATCH(drawio-mcp-dsh)` edits:
 
 1. The text every `open_drawio_*` result ends with. Upstream tells the model to
@@ -405,8 +407,12 @@ repository.
    the browser, not a diagram: a preview would need a Mermaid renderer of its own,
    in a version that drifts from the editor's. With the conversion, the editor
    opens a real document and the preview draws the same thing.
+4. The four file-level tools — `save_diagram`, `export_diagram`,
+   `convert_diagram`, `arrange_diagram` — get their descriptions and handlers
+   (eight edits), and `set_page` is routed through `save_diagram`'s replace path
+   so a page rewrite is backed up and returns a cell-level diff.
 
-Any install reverts all three — `npm run prepare-runtime` re-applies them, and
+Any install reverts them — `npm run prepare-runtime` re-applies them, and
 `scripts/repatch.mjs` exits non-zero rather than leaving an unpatched server
 running. Each edit is recognised by its own sentinel, so a newer patch is applied
 to a file that already carries an older one. Restart DSH afterwards so the child
@@ -414,10 +420,11 @@ reloads.
 
 ## Limitations
 
-- `open_drawio_*` returns a link and never writes a file. Four tools write:
+- `open_drawio_*` returns a link and never writes a file. Five tools write:
   `save_diagram` writes a `.drawio` (`create` refuses an existing file,
   `replace` backs it up first and returns a cell-level diff; `png` / `verify`
-  render it through the CLI), `export_diagram` turns a saved file into svg /
+  render it through the CLI), `set_page` rewrites one page of an existing file
+  (backup first, then a cell-level diff), `export_diagram` turns a saved file into svg /
   png / pdf / html / xml / jpg / json, `convert_diagram` turns a file draw.io
   opens into a `.drawio`, and `arrange_diagram` lays out one page of a saved
   document. The last three need draw.io Desktop, as do `save_diagram`'s `png`
@@ -451,14 +458,17 @@ Issues and pull requests are welcome at
 ```bash
 git clone https://github.com/andykwokatgithub/dsh-drawio-mcp
 cd dsh-drawio-mcp
+npm install               # root devDependency (js-yaml) for the patch check
 npm run prepare-runtime   # binds the vendored server into runtime/
 npm test                  # syntax + manifest, locale, patch, icon and asset checks
 ```
 
-`npm test` is the same check CI runs. A change to `cordis.patch.yml` must keep the
-MCP row free of absolute paths — CI greps for them — and a change to `client.js`
-should be tried against a live DSH, because the client half only exists inside the
-Web UI.
+CI runs the same three scripts on Node 22.19.0 and 22.x, plus syntax checks, the
+absolute-path grep and the build-script and tarball-content checks. `npm test`
+also syntax-checks `runtime/normalize-via-cli.mjs` but does not run those
+CI-only checks. A change to `cordis.patch.yml` must keep the MCP row free of
+absolute paths — CI greps for them — and a change to `client.js` should be tried
+against a live DSH, because the client half only exists inside the Web UI.
 
 The development setup, the rules CI enforces and the pull-request conventions live
 in [`CONTRIBUTING.md`](CONTRIBUTING.md).
@@ -489,14 +499,17 @@ network once; the published tarball needs none.
 
 ## Security
 
-- **This plugin's Host/MCP never receives the diagram body, but the web path
-  hands the fragment to a draw.io site.** The fragment is not uploaded with the
-  HTTP request; the bundled viewer/Mermaid/CSV table and the Desktop CLI process
-  it locally. Without Desktop and online, the read-only viewer is
-  `viewer.diagrams.net` and edit/export is `app.diagrams.net`; those sites can
-  access the diagram content. Prefer Desktop or a trusted self-hosted `baseUrl`
-  for sensitive diagrams (the inline preview then uses the bundled viewer). The
-  shape index, ELK bundle and icon service may still use external sources.
+- **Where the diagram goes depends on the path.** The MCP server puts the
+  compressed diagram into the URL fragment of the link it returns; the fragment
+  is not uploaded with an HTTP request. The conversation card and Sidebar decode
+  it in the browser. With Desktop, the Client POSTs the diagram XML to this
+  plugin's own Host routes (`/drawio/render`, `/drawio/open`), which process it
+  locally through the Desktop CLI. Without Desktop and online, the read-only
+  viewer is `viewer.diagrams.net` and edit/export is `app.diagrams.net`; those
+  sites can access the diagram content. Prefer Desktop or a trusted self-hosted
+  `baseUrl` for sensitive diagrams (the inline preview then uses the bundled
+  viewer). The shape index, ELK bundle and icon service may still use external
+  sources.
 - **The file tools read and write files the agent names.** `list_pages`,
   `get_page`, `set_page`, `save_diagram`, `export_diagram`, `convert_diagram`
   and `arrange_diagram` accept `.drawio` / `.xml` paths (and `convert_diagram`
@@ -507,12 +520,14 @@ network once; the published tarball needs none.
   uses `node:fs` directly. Treat a diagram path like any other local write the
   agent proposes; do not expose these tools to an untrusted agent, or use an
   isolated DSH profile/account when strict confinement is required.
-- **The CLI runs locally.** The four file-writing tools start the installed
-  draw.io Desktop CLI on the paths the agent names (and on temporary copies),
-  with a private Electron profile; *Open in desktop* launches the application
-  with the user's own profile instead, so an open window receives the file. A
-  document's remote images or libraries can be fetched, exactly as opening it
-  in draw.io would; the local CLI does not upload the document.
+- **The CLI runs locally.** The CLI-backed operations (`export_diagram`,
+  `convert_diagram`, `arrange_diagram`, and `save_diagram` with `png` / `verify`)
+  start the installed draw.io Desktop CLI on the paths the agent names (and on
+  temporary copies), with a private Electron profile; *Open in desktop*
+  launches the application with the user's own profile instead, so an open
+  window receives the file. A document's remote images or libraries can be
+  fetched, exactly as opening it in draw.io would; the local CLI does not upload
+  the document.
 - **Desktop actions are Host-scoped.** `/drawio/status`, `/drawio/render`,
   `/drawio/open` and `/drawio/open-file` are owner-only Host routes. The card
   sends diagram XML, never a path, and rendering writes only generated files
@@ -523,7 +538,7 @@ network once; the published tarball needs none.
   data.
 - **Writes are atomic and structural.** `set_page` refuses content containing
   `<diagram>` and writes through a temp file plus rename, so a failed edit
-  cannot truncate the original. `save_diagram`, `convert_diagram` and
+  cannot truncate the original. `save_diagram`, `set_page`, `convert_diagram` and
   `arrange_diagram` back up a replaced target first.
 - **No implicit browser by default.** `openBrowser` follows `DRAWIO_BROWSER`
   (off in the shipped profile); only the card and sidebar's own buttons open

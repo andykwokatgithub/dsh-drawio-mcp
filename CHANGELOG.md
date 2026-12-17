@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `set_page` / `save_diagram` (replace) with unchanged content now report the
+  real page index and name instead of `Page undefined`; the turn-tail panel also
+  recognises that result.
+- Backups carry millisecond stamps and are created exclusively, so two writes
+  within the same second can no longer overwrite the previous backup.
+- `export_diagram` with one format treats a not-yet-existing `out` directory
+  ending in a separator as a directory instead of writing a file with that name.
+- An over-limit Host route body receives a real `413` response; the request is
+  drained instead of the socket being torn down before the answer.
+- A saved-file turn panel that mounts before the workspace-files remote is
+  ready stays in its loading state and retries when the reader arrives.
+- Turn projection path extraction handles `arrange_diagram` page names that
+  contain parentheses and skipped `set_page` results.
+
+### Changed
+
+- Modal preview: background scroll is contained; Escape in an open page list
+  closes only the list; the focus trap matches the host Modal edge cases (dialog
+  itself focused, top-layer stack, IME/modifier/`defaultPrevented` guards,
+  `preventScroll` focus return); host Modal header typography, surface tokens
+  and blurred mask; 28px stateful close/entry/menu buttons; Fit leaves room for
+  the floating toolbar; loading shows an indeterminate progress bar and live
+  announcements; failures use viewer-appropriate copy with Retry; keyboard
+  panning and native touch pan/pinch; pager labels, live announcement, disabled
+  ends and non-swallowed Tab; the "View in window" entry is labelled and
+  distinct from Fit; backdrop dismissal only fires on backdrop clicks; rendered
+  SVGs are cached across modal opens.
+- Documentation, SECURITY and CONTRIBUTING now match the code (privacy path
+  wording, tool/edit counts, unpublished/missing test-client, env mapping,
+  contributing setup). A root `js-yaml` devDependency makes the patch-YAML check
+  mandatory, and CI/release install tooling and the pinned runtime before tests.
+
 ## 0.5.1 — 2026-12-15
 
 ### Fixed
@@ -216,7 +252,7 @@
   one renderer.
 - A Mermaid or CSV diagram reaches the plugin as a `#create=` link. A Mermaid one
   is now rendered in this page by Mermaid itself and shares the surface, zoom
-  controls and page list with a document preview; a CSV one is framed, since its
+  controls with a document preview; a CSV one is framed, since its
   import is draw.io-only. Either way the preview appears instead of sitting
   empty.
 - A preview no longer waits on "drawing the diagram" forever: a document that

@@ -2,19 +2,28 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
+import { resolve as resolvePath } from 'node:path'
 
 const root = process.argv[2]
-const req = createRequire(import.meta.url + '/')
 function loadYaml() {
-  for (const base of [process.env.DSH_INSTALL_DIR, root]) {
-    try { return req(createRequire(base + '/')('js-yaml')) } catch {}
-    try { return createRequire(base + '/')('js-yaml') } catch {}
+  // `root` is normally "." from the npm script; createRequire needs an
+  // absolute file anchor, so resolve package.json first.
+  const anchors = [resolvePath(root, 'package.json')]
+  if (process.env.DSH_INSTALL_DIR) anchors.push(resolvePath(process.env.DSH_INSTALL_DIR, 'package.json'))
+  for (const anchor of anchors) {
+    try { return createRequire(anchor)('js-yaml') } catch {}
   }
   return undefined
 }
 
 const pkg = JSON.parse(readFileSync(`${root}/package.json`, 'utf8'))
 console.log('manifest name:', pkg.name, '| patch:', pkg.dsh?.bundle?.patch)
+if (typeof pkg.name !== 'string' || pkg.name === '' || typeof pkg.version !== 'string' || pkg.version === '' ||
+  typeof pkg.dsh?.bundle?.patch !== 'string' || !existsSync(`${root}/${pkg.dsh.bundle.patch}`) ||
+  pkg.dsh?.client?.platform !== 'web') {
+  console.error('manifest: package.json must carry name, version, an existing dsh.bundle.patch and dsh.client.platform=web')
+  process.exitCode = 1
+}
 
 const locales = ['locale/en.json', 'locale/zh.json'].map(f => ({
   file: f,
@@ -85,7 +94,8 @@ for (const file of illustrations) {
 
 const yaml = loadYaml()
 if (!yaml) {
-  console.log('YAML check skipped: js-yaml not resolvable')
+  console.error('YAML check unavailable: js-yaml is not resolvable. Run npm install first; the patch check is mandatory.')
+  process.exitCode = 1
 } else {
   // The Loader's patch dialect uses `!!js` for expressions; plain js-yaml
   // rejects the tag, so register it and keep the expression visible.
@@ -125,6 +135,10 @@ if (!yaml) {
 
 const svg = readFileSync(`${root}/icon.svg`, 'utf8')
 console.log('icon bytes:', Buffer.byteLength(svg), '| has <script>:', /<script/i.test(svg), '| has <image>:', /<image/i.test(svg))
+if (/<script/i.test(svg) || /<image/i.test(svg) || /(?:href|src)="(?:https?:)?\/\//i.test(svg)) {
+  console.error('icon.svg must not carry script, image or a remote reference')
+  process.exitCode = 1
+}
 
 const assets = JSON.parse(readFileSync(`${root}/runtime/assets/manifest.json`, 'utf8'))
 for (const [name, asset] of Object.entries(assets)) {
