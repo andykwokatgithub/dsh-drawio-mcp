@@ -2063,13 +2063,21 @@ window.__ModuleLoader__.load({
       const publicEditor = desktop !== null &&
         normalizedEditorBase(desktop.baseUrl) === 'https://app.diagrams.net/' &&
         typeof editorUrl === 'string' && /^https?:\/\/app\.diagrams\.net\//i.test(editorUrl)
-      // With Desktop, the installed engine renders. Without Desktop but with the
-      // public web app reachable, the read-only web viewer is preferred. The
-      // bundled viewer (and a CSV table) is the offline guarantee.
-      const remoteMode = desktop !== null && desktop.available === false && online &&
-        !preferLocal && publicEditor && viewerUrl !== null
-      const localMode = desktop !== null && !remoteMode
       const selfRendered = typeof xml === 'string' || (payload !== null && payload.kind === 'document')
+      const csv = payload !== null && payload.kind === 'create' && payload.spec.type === 'csv'
+      // With Desktop, the installed engine renders. Without Desktop, every
+      // payload this plugin produces has an in-process renderer: saved and
+      // `#R` documents use the bundled viewer, Mermaid uses the bundled
+      // Mermaid runtime, and CSV uses the local table. Keep all of them on
+      // that path. Framing the public web viewer made its cold start (the
+      // whole online editor, tens of seconds on a fresh cache) look like a
+      // blank card, turn panel or Sidebar preview with no loading feedback.
+      // Only an unknown `#create` payload still falls back to the online
+      // viewer when there is no Desktop and no local renderer for it.
+      const remoteMode = desktop !== null && desktop.available === false && online &&
+        !preferLocal && publicEditor && viewerUrl !== null &&
+        !selfRendered && mermaid === null && !csv
+      const localMode = desktop !== null && !remoteMode
       const localXml = localMode && selfRendered ? xml : null
       const mermaidRendered = useMermaidSvg(localMode ? mermaid : null)
       const pages = useDiagramPages(localXml, localMode && selfRendered ? editorUrl : '')

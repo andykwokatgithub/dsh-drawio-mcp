@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Cards, turn-tail panels, modal previews and right-Sidebar `.drawio` previews
+  now render every built-in payload in-process instead of embedding the public
+  `viewer.diagrams.net` when no Desktop CLI is installed. The public viewer's
+  cold start downloads its whole online editor and can leave a white preview
+  for tens of seconds without any loading feedback. Saved/`#R` documents use
+  the bundled viewer, Mermaid uses the bundled Mermaid runtime, and CSV uses
+  the local table; the external iframe remains only as a last-resort fallback.
+
 ## 0.5.2 — 2026-12-17
 
 ### Fixed

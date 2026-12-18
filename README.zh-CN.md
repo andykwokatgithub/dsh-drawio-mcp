@@ -107,17 +107,18 @@ agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行�
 - **Node ≥ 22.19.0** —— 侧栏预览用 `CompressionStream('deflate-raw')` 压缩文档并
   自行拼出链接片段。
 - **网页版和网络只在需要时使用** —— viewer、Mermaid、CSV 本地表格和许可文本随
-  包装在 `runtime/assets/`；不需要先从 CDN 下载。`search_shapes` 的图形索引
-  （首次约 4.8 MB）和图标服务仍需网络。没有 Desktop 且在线时，内联预览使用
-  `viewer.diagrams.net`，编辑/导出使用 `https://app.diagrams.net/`；没有网络时
-  回退到随包 viewer/Mermaid/CSV 表格预览。`baseUrl` / `DRAWIO_BASE_URL` 可把
-  编辑链接指向自建实例。
+  包装在 `runtime/assets/`；预览这些资源都来自本地，不需要先从 CDN 下载。
+  `search_shapes` 的图形索引（首次约 4.8 MB）和图标服务仍需网络。没有 Desktop
+  时，卡片、轮末面板、窗口预览和右侧栏都在页面内用这些随包资源渲染；编辑/导出
+  链接打开 `https://app.diagrams.net/`。外部的 `viewer.diagrams.net` iframe 只在
+  遇到未知的 `#create` 负载或本地渲染失败时作为最后兜底。`baseUrl` /
+  `DRAWIO_BASE_URL` 可把编辑链接指向自建实例。
 - **draw.io Desktop（可选，推荐）** —— 装了它的命令行后，预览先由 Host 用
   Desktop 渲染，`save_diagram` 可导出与验证，`export_diagram` 覆盖全部格式，
   `convert_diagram` 处理 Visio / Mermaid / CSV 输入，`arrange_diagram` 使用编辑器
   自己的布局引擎，*在桌面版打开* 打开一份副本。Mermaid 和 CSV 会先在服务端转成
-  XML。没有 Desktop 时，在线路径使用网页版；离线路径使用随包只读预览；依赖
-  CLI 的文件工具会报告未安装，并提示改用网页版。
+  XML。没有 Desktop 时，预览使用随包只读渲染器；依赖 CLI 的文件工具会报告未
+  安装，并提示改用网页版。
 
 ## 配置
 
@@ -151,8 +152,8 @@ XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频
 | 十二个 `mcp__drawio__*` 工具不见了 | MCP 行在启动时组合。安装或升级后重启 DSH。 |
 | DSH 日志里出现 `spawn C:\…\node.exe ENOENT` | 行的 `cwd` 指向了不存在的目录。当前版本由 bundle 自身推导；若仍有旧覆盖写死了路径，删掉那行覆盖。 |
 | 卡片显示 *非绘图文件* / *Unexpected token inside opening tag* | 图表 XML 非法（最常见是 `style` 里出现未转义的引号）。让 agent 重新输出 XML，或修正该属性。 |
-| 侧栏显示 XML 而不是图 | profile 没有侧栏文档预览包。若只是在线查看器不可达：有 Desktop 时 Host 会用 CLI 渲染；无 Desktop 时点预览底部的“本地预览”，或断网后自动使用随包 viewer。 |
-| 无 Desktop 时预览转圈或空白 | 在线路径优先使用 `viewer.diagrams.net`；网络被拦截时点预览底部的“本地预览”。离线时使用随包 viewer/Mermaid；CSV 使用本地简化表格。 |
+| 侧栏显示 XML 而不是图 | profile 没有侧栏文档预览包。否则预览会随包 viewer 在页面内渲染；装了 Desktop 时由 Host 通过 CLI 渲染。 |
+| 无 Desktop 时预览转圈或空白 | 内置预览都在页面内使用随包 viewer/Mermaid/CSV 表格，不等待网络。若底部仍出现兜底条并显示“网页版预览”，点“本地预览”：公共查看器冷启动要加载整套在线编辑器，可能白屏数十秒。 |
 | `export_diagram` / `convert_diagram` / `arrange_diagram` 说 draw.io 未安装 | 这些工具需要 Desktop CLI。CLI 依次在 `drawioCli`、`DRAWIO_CLI`、常见安装位置和 `PATH` 中查找；先用 `draw.io.exe -V` 确认，便携版请在 Host 行配置 `drawioCli`。也可以在网页版手动导出/转换/布局。 |
 | 第一次 `search_shapes` 很慢 | 首次使用会下载约 4.8 MB 的图形索引；进程内保留内存缓存，按用户落盘的缓存之后每次启动用 ETag 重验证。 |
 | 新发布的版本从镜像源装不上 | 镜像对新包有同步延迟；把 `npm_config_registry` 指向 `https://registry.npmjs.org`，或稍等。 |
@@ -162,13 +163,13 @@ XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频
 ### 工作原理
 
 每次 `open_drawio_*` 调用返回一个带 fragment 的 draw.io URL：MCP 服务器把工具的
-`content` 参数压缩编码后放进 fragment，由浏览器解码。浏览器端的渲染顺序是：有
-Desktop 时用本机 CLI；无 Desktop 且在线时用 `viewer.diagrams.net`（编辑/导出点开
-`app.diagrams.net`）；离线时用随包 viewer/Mermaid/CSV 表格。只有网页路径会把
-fragment 交给 draw.io 站点；有 Desktop 时，客户端把图表 XML POST 给本插件自己的
-Host 路由（`/drawio/render`、`/drawio/open`），由本机 Desktop CLI 处理。返回之前，
-服务器会修复并规范化 XML——泄漏的 tool-call 标签、未转义字符、边关系、缺失的边
-几何、过小的容器。
+`content` 参数压缩编码后放进 fragment，由浏览器解码。浏览器端有 Desktop 时用本机
+CLI 渲染，否则在页面内用随包 viewer/Mermaid/CSV 表格直接渲染；编辑/导出链接打开
+`app.diagrams.net`。只有未知的 `#create` 负载或本地渲染失败才会回退到嵌入
+`viewer.diagrams.net`；常规预览不等待这个外部页面。有 Desktop 时，客户端把图表
+XML POST 给本插件自己的 Host 路由（`/drawio/render`、`/drawio/open`），由本机
+Desktop CLI 处理。返回之前，服务器会修复并规范化 XML——泄漏的 tool-call 标签、
+未转义字符、边关系、缺失的边几何、过小的容器。
 
 客户端半边（`client.js`）贡献两个扩展点：
 
@@ -201,24 +202,22 @@ registration 走 `ctx.inject(['uiConversation'], …)` 而不是在 `apply` 里
 - 在 keyed 的 `sidebar.right.tab.document` 上以同一 id 注册 `slots.register` ——
   负责绘制的正文。
 
-正文按 **Desktop → 网页版 → 随包 viewer** 的顺序渲染。有 Desktop 时，Host 用
-Desktop CLI 把当前页渲染成 SVG；无 Desktop 且在线时，默认使用
-`viewer.diagrams.net` 的只读网页查看器（下方可切“本地预览”，卡片和侧栏也都有
-“在网页版中打开”）；离线或切到本地时，加载随包的 viewer 脚本，在离屏舞台里画成
-SVG，只保留结果，并保留自己的控件——`−`、**适应 / 1:1**（适应是四角框，1:1 是
-数字）、`+`、拖拽平移、滚轮缩放——表面尺寸恰好是「文档 × 倍率」。那颗按钮在
-「整图适应」与「真实像素」之间互切：viewer 是在自己的舞台上绘制 SVG 的，所以
-1:1 取的是那个舞台倍率的倒数，而不是倍率 1。本地模式不需要经 Host 往返。多页
-`<mxfile>` 会保留每一页与页名，并在缩放控件旁显示 `‹ 1/3 ›`：点页数本身会展开
-页名列表，当前页高亮。存在 `<diagram>` 里以压缩形式保存的页，也按分享链接片段的
-同一套方式解压。网页预览模式由 viewer 自己的工具栏控制。
+有 Desktop 时，Host 用 Desktop CLI 把当前页渲染成 SVG；没有 Desktop 时，正文在
+页面内加载随包的 viewer 脚本，在离屏舞台里画成 SVG，只保留结果，并保留自己的
+控件——`−`、**适应 / 1:1**（适应是四角框，1:1 是数字）、`+`、拖拽平移、滚轮
+缩放——表面尺寸恰好是「文档 × 倍率」。右侧栏预览也走这条本地路径，不再等待
+公共网页查看器。那颗切换按钮在「整图适应」与「真实像素」之间互切：viewer 是在
+自己的舞台上绘制 SVG 的，所以 1:1 取的是那个舞台倍率的倒数，而不是倍率 1。本地
+模式不需要经 Host 往返。多页 `<mxfile>` 会保留每一页与页名，并在缩放控件旁显示
+`‹ 1/3 ›`：点页数本身会展开页名列表，当前页高亮。存在 `<diagram>` 里以压缩形式
+保存的页，也按分享链接片段的同一套方式解压。
 
 Mermaid 生成的图走的是另一种链接——`#create={"type":"mermaid",…}`，里面是源码而
-不是文档。有 Desktop 时，MCP 工具会先在服务端把它转成 XML；没有 Desktop 时，在线
-交给网页查看器；离线由随包的 Mermaid 11.17.2 渲染，并与文档预览共用同一套表面与
+不是文档。有 Desktop 时，MCP 工具可能会先在服务端把它转成 XML；否则由随包的
+Mermaid 11.17.2 在页面内渲染，无论在线还是离线，都与文档预览共用同一套表面与
 缩放控件（一张图，没有页列表）。draw.io 自己的导入器从 viewer 脚本里拿不到（没有暴露解析器），
-两边输出的差别只在样式。`create=` 的 **CSV** 链接：在线交给网页查看器；离线只显示
-本地简化表格，不能还原 draw.io 的自动布局与样式。
+两边输出的差别只在样式。`create=` 的 **CSV** 链接在没有 Desktop 时只显示本地
+简化表格，不能还原 draw.io 的自动布局与样式。
 
 一条 keyed 的 `sidebar.right.tab.document.action` 在工具栏里显示“打开方式”控件。
 Host 报了 draw.io Desktop 时，它是一枚 split button：主控是显示器图标（tooltip 与
@@ -371,16 +370,15 @@ PDF），或走 **在网页版中打开** / **在桌面版打开**，那里由�
 - 预览工具栏的下载按钮保存的是 `.drawio` 源文件（Mermaid 为 `.mmd`、CSV 为 `.csv` 源文件），
   不再导出 SVG。要 SVG 或 PDF / PNG 等成品，用 `export_diagram`（draw.io
   命令行），或 `scripts/render.mjs`（无头 Edge，不需要命令行）。
-- 预览是只读的，并按 **Desktop → 网页版 → 随包 viewer** 的顺序选择渲染器。有
-  Desktop 时 Host 用 CLI 渲染；无 Desktop 且在线时使用 `viewer.diagrams.net`；
-  离线或用户选择本地预览时使用随包 viewer（`mermaid.min.js` 与
-  `viewer-static.min.js` 随包）。没有侧栏文档预览包的 profile 只是不认领后缀，文件
-  按文本显示。网页版路径要求能访问 `viewer.diagrams.net`；网络不可用时自动或在底部
-  点“本地预览”切到本地。
-- Mermaid 在没有 Desktop 且在线时交给网页查看器；离线由随包 Mermaid 渲染（第二套
-  渲染器，排版与主题和编辑器不完全一致）。CSV 在线由网页查看器导入；离线只有本地
-  简化表格，不还原 draw.io 的自动布局。要求与编辑器严格一致时，请安装 draw.io
-  Desktop 或设置 `drawioCli`。
+- 预览是只读的，内置负载都按 **Desktop → 随包渲染器** 选择。有 Desktop 时 Host
+  用 CLI 渲染；无 Desktop 时在页面内使用随包 viewer（`mermaid.min.js` 与
+  `viewer-static.min.js` 随包），右侧栏文件与轮末面板同样如此。没有侧栏文档预览
+  包的 profile 只是不认领后缀，文件按文本显示。`viewer.diagrams.net` iframe 只在
+  未知 `#create` 负载或本地渲染失败时兜底，它的冷启动可能白屏数十秒。
+- Mermaid 在没有 Desktop 时始终由随包 Mermaid 在页面内渲染（第二套渲染器，排版与
+  主题和编辑器不完全一致）。CSV 在没有 Desktop 时只有本地简化表格，不还原
+  draw.io 的自动布局。要求与编辑器严格一致时，请安装 draw.io Desktop 或设置
+  `drawioCli`。
 
 ## 参与贡献
 
@@ -429,10 +427,11 @@ commit。
 - **图表去向取决于路径。** MCP 服务器把压缩后的图表放进返回链接的 URL fragment；
   fragment 不随 HTTP 请求上传，由对话卡片与侧栏在浏览器里解码。有 Desktop 时，
   客户端把图表 XML POST 给本插件自己的 Host 路由（`/drawio/render`、`/drawio/open`），
-  由本机 Desktop CLI 处理。无 Desktop 且在线时，只读查看器是
-  `viewer.diagrams.net`，编辑/导出是 `app.diagrams.net`；这些站点会接触图表内容。
-  敏感图优先装 Desktop，或把 `baseUrl` 指向可信自建实例（内联预览会走随包 viewer）。
-  `search_shapes` 的图形索引、ELK 包和图标服务仍可能访问外部源。
+  由本机 Desktop CLI 处理。无 Desktop 时，内置预览由随包 viewer/Mermaid/CSV 表格
+  在本机处理；主动点开编辑/导出链接，或走最后兜底的 `viewer.diagrams.net`，会把
+  fragment 交给 `app.diagrams.net` / `viewer.diagrams.net`，这些站点会接触图表
+  内容。敏感图优先装 Desktop，或把 `baseUrl` 指向可信自建实例。`search_shapes`
+  的图形索引、ELK 包和图标服务仍可能访问外部源。
 - **文件工具会读写 agent 指定的文件。** `list_pages`、`get_page`、`set_page`、
   `save_diagram`、`export_diagram`、`convert_diagram` 和 `arrange_diagram` 接受
   `.drawio` / `.xml` 路径（`convert_diagram` 还会读 `.vsdx`、`.mmd`、`.csv`）；

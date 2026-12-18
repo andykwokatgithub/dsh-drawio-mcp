@@ -119,21 +119,23 @@ Session's workspace-files remote and expands to the same local preview.
 - **Node ≥ 22.19.0** — the sidebar preview compresses the document with
   `CompressionStream('deflate-raw')` and computes the fragment itself.
 - **Network and the web app only when needed** — the viewer, Mermaid, the local
-  CSV table and the licence texts ship in `runtime/assets/`; they do not need
-  a CDN download. `search_shapes`'s shape index (≈4.8 MB on first use) and the
-  icon service still use the network. Without Desktop and online, the inline
-  preview uses `viewer.diagrams.net` and editing/export uses
-  `https://app.diagrams.net/`; without network, the bundled viewer/Mermaid/CSV
-  table is the read-only fallback. `baseUrl` / `DRAWIO_BASE_URL` can point the
-  editor link at a self-hosted instance.
+  CSV table and the licence texts ship in `runtime/assets/`; they render
+  previews without a CDN download. `search_shapes`'s shape index (≈4.8 MB on
+  first use) and the icon service still use the network. Without Desktop, the
+  cards, turn panels, window preview and right Sidebar all render in-process
+  with those bundled assets. Editing/export links open
+  `https://app.diagrams.net/`. The public `viewer.diagrams.net` iframe is only
+  a last-resort fallback for an unknown `#create` payload or a local render
+  failure. `baseUrl` / `DRAWIO_BASE_URL` can point the editor link at a
+  self-hosted instance.
 - **draw.io Desktop (optional, recommended)** — when its CLI is installed, the
   Host renders previews with Desktop first, `save_diagram` can export and
   verify, `export_diagram` covers every format, `convert_diagram` handles
   Visio / Mermaid / CSV inputs, `arrange_diagram` runs the editor's layout
   engine, and *Open in desktop* opens a scratch copy. Mermaid and CSV are
-  converted to XML on the server first. Without Desktop, the online path uses
-  the web app, the offline path uses the bundled read-only preview, and
-  CLI-dependent file tools report the missing CLI and point to the web app.
+  converted to XML on the server first. Without Desktop, previews use the
+  bundled read-only renderer, and CLI-dependent file tools report the missing
+  CLI and point to the web app.
 
 ## Configuration
 
@@ -174,8 +176,8 @@ round trip every time costs more than the tokens.
 | The twelve `mcp__drawio__*` tools are missing | The MCP row is composed at boot. Restart DSH after installing or upgrading. |
 | `spawn C:\…\node.exe ENOENT` in the DSH log | The row's `cwd` pointed at a directory that does not exist. This version derives it from the bundle itself; if a stale patch still pins a path, remove the override. |
 | A card says *非绘图文件* / *Unexpected token inside opening tag* | The diagram XML is malformed (an unescaped quote inside a `style` is the usual culprit). Ask the agent to re-emit the XML, or fix the attribute. |
-| The sidebar shows XML text instead of the diagram | The profile has no sidebar document-preview package. If only the online viewer is unreachable: with Desktop, the Host renders through the CLI; without it, click **Preview locally** at the bottom, or let the bundled viewer take over. |
-| A preview spins or stays blank without Desktop | The online path uses `viewer.diagrams.net` first; click **Preview locally** if that is blocked. Offline uses the bundled viewer/Mermaid, and CSV uses a local simplified table. |
+| The sidebar shows XML text instead of the diagram | The profile has no sidebar document-preview package. Otherwise the preview renders in-process with the bundled viewer, or through the Desktop CLI when installed. |
+| A preview spins or stays blank without Desktop | Built-in previews use the bundled viewer/Mermaid/CSV table without a network round trip. If a fallback footer shows **Web preview**, click **Preview locally**: the public viewer loads its whole online editor on a cold start and can stay white for tens of seconds. |
 | `export_diagram` / `convert_diagram` / `arrange_diagram` says draw.io is not installed | These tools need the Desktop CLI. It is looked up through `drawioCli`, `DRAWIO_CLI`, the usual install locations, then `PATH`. Check `draw.io.exe -V`; set `drawioCli` on the Host row for a portable install, or use the web app manually. |
 | `search_shapes` is slow the first time | It downloads the ≈4.8 MB shape index on first use; the process keeps it in memory and a per-user disk cache revalidates it with ETag on later starts. |
 | A newly published version does not install from a mirror registry | Mirrors lag newly published packages; point `npm_config_registry` at `https://registry.npmjs.org` or wait. |
@@ -186,14 +188,16 @@ round trip every time costs more than the tokens.
 
 Each `open_drawio_*` call returns a draw.io URL whose fragment carries the
 diagram: the MCP server compresses and encodes the tool's `content` argument and
-puts it in that fragment. The browser decodes it and renders in this order: the
-installed Desktop CLI; with no Desktop and online, `viewer.diagrams.net`
-(edit/export opens `app.diagrams.net`); offline, the bundled viewer/Mermaid/CSV
-table. Only the web paths hand the fragment to a draw.io site. With Desktop, the
-Client POSTs the diagram XML to this plugin's own Host routes (`/drawio/render`,
-`/drawio/open`), which process it locally through the Desktop CLI. Beforehand
-the server repairs and normalizes the XML — leaked tool-call tags, unescaped
-characters, edge parenting, missing edge geometry, undersized containers.
+puts it in that fragment. The browser decodes it and renders with the installed
+Desktop CLI when available, otherwise in-process with the bundled
+viewer/Mermaid/CSV table. Editing/export links open `app.diagrams.net`. Only an
+unknown `#create` payload, or a local render failure, falls back to framing
+`viewer.diagrams.net`; the regular preview paths never wait for that external
+page. With Desktop, the Client POSTs the diagram XML to this plugin's own Host
+routes (`/drawio/render`, `/drawio/open`), which process it locally through the
+Desktop CLI. Beforehand the server repairs and normalizes the XML — leaked
+tool-call tags, unescaped characters, edge parenting, missing edge geometry,
+undersized containers.
 
 The client half (`client.js`) adds two contributions:
 
@@ -231,30 +235,27 @@ registrations, both public extension points of that package:
 - `slots.register` on the keyed `sidebar.right.tab.document` under the same id —
   the body that draws it.
 
-The body renders in **Desktop → web app → bundled viewer** order. With Desktop,
-the Host renders the page through the CLI to SVG. Without Desktop and online, it
-shows the read-only `viewer.diagrams.net` web viewer (with **Preview locally**
-below, and **Open in web app** in the card/sidebar). Offline, or after choosing
-local preview, it loads the bundled viewer script, draws the document off-screen
-and keeps only the resulting SVG on a surface the component sizes itself. Zoom
-and pan are then ours — `−`, a **Fit / 1:1** toggle, `+`, drag to pan, wheel to
-zoom — and because the surface is exactly document × scale, every corner of the
-drawing is a scroll position. The toggle alternates between the whole drawing
-and its real pixel size: the viewer draws on a stage of its own, so 1:1 is that
-stage scale inverted, not scale 1. The local mode never needs a Host round trip.
-A multi-page `<mxfile>` keeps every page and page name, and shows `‹ 1/3 ›`
-beside the zoom controls; the count opens a list of page names. A page stored
-compressed in its `<diagram>` is inflated like a share-link fragment. The web
-preview mode uses the viewer's own toolbar.
+The body renders with the installed **Desktop** engine when available;
+otherwise it loads the bundled viewer script, draws the document in-process and
+keeps only the resulting SVG on a surface the component sizes itself. It does
+not wait for the public web viewer. Zoom and pan are then ours — `−`, a
+**Fit / 1:1** toggle, `+`, drag to pan, wheel to zoom — and because the surface
+is exactly document × scale, every corner of the drawing is a scroll position.
+The toggle alternates between the whole drawing and its real pixel size: the
+viewer draws on a stage of its own, so 1:1 is that stage scale inverted, not
+scale 1. The bundled mode never needs a Host round trip. A multi-page `<mxfile>`
+keeps every page and page name, and shows `‹ 1/3 ›` beside the zoom controls;
+the count opens a list of page names. A page stored compressed in its
+`<diagram>` is inflated like a share-link fragment.
 
 A Mermaid diagram arrives the other way — `#create={"type":"mermaid",…}`, source
-text rather than a document. With Desktop, the MCP tool converts it to XML first;
-without Desktop and online, the web viewer handles it; offline, the bundled
-Mermaid 11.17.2 renders it on the same surface and zoom controls as a document
-(one drawing, so no page list). draw.io's own importer is not reachable from the viewer script, so
-its output differs from Mermaid's by styling only. A `create=` **CSV** link is
-shown by the web viewer when online; offline it falls back to a simplified local
-table that does not reproduce draw.io's layout or styling.
+text rather than a document. With Desktop, the MCP tool may convert it to XML
+first. Otherwise the bundled Mermaid 11.17.2 renders it in-process, online or
+offline, on the same surface and zoom controls as a document (one drawing, so no
+page list). draw.io's own importer is not reachable from the viewer script, so
+its output differs from Mermaid's by styling only. A `create=` **CSV** link
+uses a simplified local table when Desktop is unavailable; it does not
+reproduce draw.io's automatic layout or styling.
 
 A keyed `sidebar.right.tab.document.action` contributes the “Open with” control.
 With draw.io Desktop installed it is a split button: the primary is a monitor
@@ -436,19 +437,19 @@ reloads.
   source for a Mermaid link); it no longer exports SVG. An SVG, PNG or PDF
   deliverable comes from `export_diagram` through the CLI, or from
   `scripts/render.mjs` (PNG, headless Edge) without it.
-- The previews are read-only and choose **Desktop → web app → bundled viewer**.
-  With Desktop, the Host renders through the CLI; without it and online, the
-  read-only `viewer.diagrams.net` is used; offline, or after **Preview locally**,
-  the bundled `viewer-static.min.js` renders the page. A profile without the
-  sidebar document-preview package simply gets no claim, and the file is shown as
-  text. The web path needs `viewer.diagrams.net`; a blocked network falls back to
-  local preview automatically when the browser reports offline, or from the
-  footer button.
-- Mermaid without Desktop and online goes to the web viewer; offline the bundled
-  Mermaid renders it — a second renderer whose layout and theme are not quite
-  the editor's. CSV uses the web viewer online; offline it shows only the local
-  simplified table, not draw.io's automatic layout. Install draw.io Desktop or
-  set `drawioCli` if a preview must match the editor exactly.
+- The previews are read-only and choose **Desktop → bundled renderer** for
+  every built-in payload. With Desktop, the Host renders through the CLI;
+  without it the bundled `viewer-static.min.js` renders documents in-process,
+  including right-Sidebar files and turn-tail panels. The public
+  `viewer.diagrams.net` iframe is only a last-resort fallback for an unknown
+  `#create` payload or a local render failure, and its cold start can be slow
+  and blank for tens of seconds. A profile without the sidebar
+  document-preview package simply gets no claim, and the file is shown as text.
+- Mermaid without Desktop uses the bundled Mermaid renderer in-process — a
+  second renderer whose layout and theme are not quite the editor's. CSV
+  without Desktop shows only the local simplified table, not draw.io's
+  automatic layout. Install draw.io Desktop or set `drawioCli` if a preview
+  must match the editor exactly.
 
 ## Contributing
 
@@ -504,12 +505,13 @@ network once; the published tarball needs none.
   is not uploaded with an HTTP request. The conversation card and Sidebar decode
   it in the browser. With Desktop, the Client POSTs the diagram XML to this
   plugin's own Host routes (`/drawio/render`, `/drawio/open`), which process it
-  locally through the Desktop CLI. Without Desktop and online, the read-only
-  viewer is `viewer.diagrams.net` and edit/export is `app.diagrams.net`; those
-  sites can access the diagram content. Prefer Desktop or a trusted self-hosted
-  `baseUrl` for sensitive diagrams (the inline preview then uses the bundled
-  viewer). The shape index, ELK bundle and icon service may still use external
-  sources.
+  locally through the Desktop CLI. Without Desktop, the bundled
+  viewer/Mermaid/CSV table processes built-in previews locally; opening an
+  editing/export link or the last-resort external viewer fallback sends the
+  fragment to `app.diagrams.net` or `viewer.diagrams.net`, which can access the
+  diagram content. Prefer Desktop or a trusted self-hosted `baseUrl` for
+  sensitive diagrams. The shape index, ELK bundle and icon service may still
+  use external sources.
 - **The file tools read and write files the agent names.** `list_pages`,
   `get_page`, `set_page`, `save_diagram`, `export_diagram`, `convert_diagram`
   and `arrange_diagram` accept `.drawio` / `.xml` paths (and `convert_diagram`

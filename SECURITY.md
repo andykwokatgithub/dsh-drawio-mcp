@@ -50,10 +50,12 @@ response-time guarantee.
   a `#create=` recipe), built by the MCP server from the tool's `content`
   argument and decoded by draw.io in the browser. With Desktop, the Client also
   POSTs the diagram XML to this plugin's own Host routes (`/drawio/render`,
-  `/drawio/open`), where the Desktop CLI processes it locally. Without Desktop
-  and online, the read-only viewer is `viewer.diagrams.net` and edit/export is
-  `app.diagrams.net`; those sites can access the content. The bundled
-  viewer/Mermaid/CSV table processes it locally as well.
+  `/drawio/open`), where the Desktop CLI processes it locally. Without Desktop,
+  built-in previews are processed locally by the bundled viewer/Mermaid/CSV
+  table and do not load a remote viewer. Following an edit/export link, or the
+  last-resort external preview fallback for an unknown payload or a local render
+  failure, sends the fragment to `app.diagrams.net` or `viewer.diagrams.net`;
+  those sites can access the content.
 - The bundled viewer and Mermaid scripts are served from `runtime/assets`; their
   versions and hashes are pinned. The ELK bundle, shape index and icon service
   are still fetched at use time. Their URLs are configurable
