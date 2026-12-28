@@ -1,6 +1,6 @@
 # draw.io diagrams for DeepSeek Harness
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](i18n/README.zh-CN.md)
 
 [![npm version](https://img.shields.io/npm/v/dsh-drawio-mcp.svg)](https://www.npmjs.com/package/dsh-drawio-mcp)
 [![CI](https://github.com/andykwokatgithub/dsh-drawio-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/andykwokatgithub/dsh-drawio-mcp/actions/workflows/ci.yml)
@@ -428,7 +428,7 @@ long as the session exists.
 | `scripts/` | Dev tools, see below |
 | `LICENSE`, `THIRD-PARTY-NOTICES.md` | This package's MIT license, plus the draw.io viewer, Mermaid and `@drawio/mcp` licence notices |
 | `CHANGELOG.md` | Release notes per version |
-| `README.md`, `README.zh-CN.md` | This document, in English and Simplified Chinese |
+| `README.md`, `i18n/README.zh-CN.md` | This document, in English and Simplified Chinese. Only `README.md` stays at the package root so npm always selects the English guide for the package page. |
 | `.github/workflows/` | `ci.yml` (validation) and `release.yml` (publish on a GitHub Release) |
 | `diagrams/` | Output directory for saved diagrams (not part of the package) |
 

@@ -56,4 +56,4 @@ build-script and tarball-content checks. `npm test` also syntax-checks
   desktop-absent gate, download and explicit timeout/offline states.
 - Add an `## Unreleased` entry to `CHANGELOG.md` describing the user-visible
   change; the release workflow publishes whatever the version and tag agree on.
-- The README is bilingual: change `README.md` and `README.zh-CN.md` together.
+- The README is bilingual: change `README.md` and `i18n/README.zh-CN.md` together. Keep localized guides outside the package root: `scripts/validate.mjs` fails when any root README besides `README.md` would shadow npm's canonical package README.

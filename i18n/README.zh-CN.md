@@ -1,11 +1,11 @@
 # DeepSeek Harness 的 draw.io 图表
 
-[English](README.md) · **简体中文**
+[English](../README.md) · **简体中文**
 
 [![npm 版本](https://img.shields.io/npm/v/dsh-drawio-mcp.svg)](https://www.npmjs.com/package/dsh-drawio-mcp)
 [![CI](https://github.com/andykwokatgithub/dsh-drawio-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/andykwokatgithub/dsh-drawio-mcp/actions/workflows/ci.yml)
-[![许可证](https://img.shields.io/npm/l/dsh-drawio-mcp.svg)](LICENSE)
-[![Node](https://img.shields.io/node/v/dsh-drawio-mcp.svg)](package.json)
+[![许可证](https://img.shields.io/npm/l/dsh-drawio-mcp.svg)](../LICENSE)
+[![Node](https://img.shields.io/node/v/dsh-drawio-mcp.svg)](../package.json)
 [![DSH](https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.5-blue)](https://github.com/deepseek-ai/deepseek-harness)
 
 把官方 [draw.io MCP 服务器](https://github.com/jgraph/drawio-mcp)（`@drawio/mcp`）
@@ -353,7 +353,7 @@ Host 半边注册四条仅限 owner 的 `/drawio` 路由：`status`、`render`�
 | `scripts/` | 开发工具，见下 |
 | `LICENSE`、`THIRD-PARTY-NOTICES.md` | 本包的 MIT 许可证，以及 draw.io viewer、Mermaid 和 `@drawio/mcp` 的许可说明 |
 | `CHANGELOG.md` | 每个版本的发布说明 |
-| `README.md`、`README.zh-CN.md` | 本文档的英文版与简体中文版 |
+| `README.md`、`i18n/README.zh-CN.md` | 本文档的英文版与简体中文版。仅 `README.md` 留在包根目录，确保 npm 页面始终选用英文规范 README。 |
 | `.github/workflows/` | `ci.yml`（校验）与 `release.yml`（在 GitHub Release 时发布） |
 | `diagrams/` | 保存图表的输出目录（不属于发布包） |
 
@@ -464,7 +464,7 @@ CI 在 Node 22.19.0 与 22.x 上跑同样的测试脚本（包括 React/jsdom �
 应该在活的 DSH 里试，因为客户端半边只存在于 Web UI 之中。在线编辑的真实外部协议
 还需在能访问 `embed.diagrams.net` 的浏览器中验收；不访问外网的自动化测试不替代该步。
 
-开发环境搭建、CI 强制的规则和 PR 约定见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+开发环境搭建、CI 强制的规则和 PR 约定见 [`CONTRIBUTING.md`](../CONTRIBUTING.md)。
 
 ### 发版
 
@@ -535,9 +535,9 @@ commit。
   `export.xml` 并作为浏览器下载保存，不自动写盘。需要在网络层完全禁止第三方编辑器
   的环境，可采用出口策略阻断 `embed.diagrams.net`，失败会显示明确错误并保留本地预览。
 
-漏洞请私下报告——见 [`SECURITY.md`](SECURITY.md)，不要为它开公开 issue。
+漏洞请私下报告——见 [`SECURITY.md`](../SECURITY.md)，不要为它开公开 issue。
 
 ## 许可证
 
-MIT —— 见 [`LICENSE`](LICENSE)。draw.io MCP 服务器和随包 viewer 是 Apache-2.0，
-Mermaid 是 MIT；见 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)。
+MIT —— 见 [`LICENSE`](../LICENSE)。draw.io MCP 服务器和随包 viewer 是 Apache-2.0，
+Mermaid 是 MIT；见 [`THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOTICES.md)。

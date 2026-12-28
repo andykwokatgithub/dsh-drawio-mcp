@@ -71,7 +71,8 @@ jobs:
           node -e "
             const packed = JSON.parse(require('fs').readFileSync('pack.json', 'utf8'));
             const files = (Array.isArray(packed) ? packed[0] : Object.values(packed)[0]).files.map(f => f.path);
-            const need = ['index.js', 'client.js', 'cordis.patch.yml', 'LICENSE', 'THIRD-PARTY-NOTICES.md',
+            const need = ['index.js', 'client.js', 'cordis.patch.yml', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'README.md',
+              'i18n/README.zh-CN.md',
               'locale/zh.json', 'locale/en.json', 'runtime/package.json', 'runtime/package-lock.json',
               'docs/DETAIL.md', 'docs/DETAIL.zh.md', 'docs/preview.svg',
               'runtime/assets/viewer-static.min.js', 'runtime/assets/mermaid.min.js',

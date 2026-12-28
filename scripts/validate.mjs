@@ -1,5 +1,5 @@
 // Validates the bundle manifest, locale files, and patch YAML before install.
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
 import { resolve as resolvePath } from 'node:path'
@@ -23,6 +23,21 @@ if (typeof pkg.name !== 'string' || pkg.name === '' || typeof pkg.version !== 's
   pkg.dsh?.client?.platform !== 'web') {
   console.error('manifest: package.json must carry name, version, an existing dsh.bundle.patch and dsh.client.platform=web')
   process.exitCode = 1
+}
+
+// npm always packs root README files and its manifest normalizer picks one as
+// the package readme. A second root README (for example README.zh-CN.md) can
+// win that race; npm then records its filename instead of README.md and the
+// package page can show "This package does not have a README". Keep localized
+// guides in i18n/ and make README.md the only root choice.
+const rootReadmes = readdirSync(`${root}`)
+  .filter(name => /^readme(?:\.|$)/i.test(name))
+  .sort()
+if (rootReadmes.length !== 1 || rootReadmes[0] !== 'README.md') {
+  console.error(`package README selection: expected only README.md at the package root, found: ${rootReadmes.join(', ') || '(none)'}`)
+  process.exitCode = 1
+} else {
+  console.log('package README selection: README.md is the only root README')
 }
 
 const locales = ['locale/en.json', 'locale/zh.json'].map(f => ({

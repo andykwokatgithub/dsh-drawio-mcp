@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.1 — 2026-12-28
+
+### Fixed
+
+- **README missing on the npm package page.** The `0.6.0` tarball did contain
+  `README.md`, but npm also packs every root `README*` file and its manifest
+  normalizer selected `README.zh-CN.md` as `readmeFilename`. The registry then
+  published that non-canonical filename and npmjs.com rendered no README for the
+  package. The Simplified Chinese guide now lives at `i18n/README.zh-CN.md`
+  (with its relative links rewritten); `README.md` is the only README at the
+  package root and is listed in `files` with `i18n`.
+- **Regression guard for npm packaging.** `scripts/validate.mjs` now fails
+  unless `README.md` is the only root entry matching `README*`, and CI checks
+  that both `README.md` and `i18n/README.zh-CN.md` are present in the packed
+  tarball. No runtime behaviour changed from `0.6.0`.
+
 ## 0.6.0 — 2026-12-28
 
 ### Added
