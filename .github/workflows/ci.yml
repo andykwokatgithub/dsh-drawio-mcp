@@ -20,8 +20,8 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
-      # Root devDependency (js-yaml) makes the patch-YAML check run for real;
-      # both installs are needed before the tests, as in a fresh checkout.
+      # Root devDependencies provide the YAML check and the editor's React/jsdom
+      # test environment; both installs are needed before the tests.
       - name: Install test tooling
         run: npm ci --ignore-scripts --no-audit --no-fund
 
@@ -39,6 +39,9 @@ jobs:
 
       - name: Client turn projection
         run: node scripts/test-client.mjs
+
+      - name: Editor protocol, compatibility and React UI
+        run: node scripts/test-editor.mjs
 
       - name: The patch must not bake in a machine path
         run: |
@@ -76,7 +79,7 @@ jobs:
               'runtime/assets/LICENSE-MERMAID.txt',
               'runtime/node_modules/@drawio/mcp/src/index.js',
               'scripts/prepare-runtime.mjs', 'scripts/repatch.mjs', 'scripts/test-runtime.mjs',
-              'scripts/test-client.mjs'];
+              'scripts/test-client.mjs', 'scripts/test-editor.mjs'];
             const missing = need.filter(f => !files.includes(f));
             if (missing.length) { console.error('missing from tarball: ' + missing.join(', ')); process.exit(1) }
             console.log(files.length + ' files, required entries present');

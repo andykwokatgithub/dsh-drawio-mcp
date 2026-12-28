@@ -12,7 +12,7 @@
 以 stdio MCP 的形式接进 DeepSeek Harness，并把它的产出渲染在对话里：工具行里的
 内联卡片、每轮末尾的可折叠面板，以及右侧栏对已保存 `.drawio` 文件的预览。agent
 通过 `mcp__drawio__*` 下的十二个工具画图；你不用离开对话就能看图，除非主动点按钮，
-不会弹出浏览器标签页。
+不会弹出浏览器标签页。没有 Desktop 时，还可以在对话里按需打开官方嵌入编辑器，修改后下载副本。
 
 **目录** · [功能](#功能) · [安装](#安装) · [快速上手](#快速上手) ·
 [环境要求](#环境要求) · [配置](#配置) · [故障排查](#故障排查) ·
@@ -48,15 +48,19 @@
 图表的完整 `.drawio` 源文件保存到本地，不经过 Host、不需要命令行、也不依赖任何
 安装。Mermaid 或 CSV 的 `#create=` 链接没有 `.drawio` 源文件，对应按钮下载 `.mmd`
 或 `.csv` 源文件（**下载源文件**）。按钮的提示文字与无障碍名称写明下载内容，并带有悬停、按下与
-键盘聚焦状态。在线网页查看器模式使用它自己的工具栏。
+键盘聚焦状态。无法使用 Desktop 时，工具栏里还会多出 **在线编辑**：点击后才加载官方
+嵌入式编辑器，编辑结果通过 **下载编辑副本** 保存为新的 `.drawio`，不会自动改写原文件。
 
 这条工具栏居在图的下方中间，**任何缩放比例下都不动**。缩放时不跟着跑：控件在用户
 操作的瞬间移位，读起来像是界面在回答一个没人问的问题。
 
-**默认不弹浏览器。** `openBrowser` 默认关闭；卡片和侧栏的 **在网页版中打开**
-指向 `https://app.diagrams.net/`，*在桌面版打开* 启动已安装的应用。有 Desktop
-时，预览、导出、转换和桌面版打开优先使用 Desktop；没有 Desktop 时，编辑和导出
-走网页版；网页版也不可达时，才用随包的 viewer/Mermaid/CSV 表格做离线只读预览。
+**默认不弹浏览器，也不自动加载在线编辑器。** `openBrowser` 默认关闭；卡片和侧栏的
+**在网页版中打开** 指向 `https://app.diagrams.net/`，*在桌面版打开* 启动已安装的应用。
+有 Desktop 时，预览、导出、转换和桌面版打开优先使用 Desktop。没有 Desktop 时，
+**先用随包 viewer/Mermaid/CSV 立即显示本地只读预览**；需要编辑再点 **在线编辑**，
+在大型弹窗中按需加载 `embed.diagrams.net` 的官方嵌入编辑器。离线、超时或编辑器
+报错时会显示明确、可恢复的提示，本地预览和原文件始终不受影响。`app.diagrams.net/#R`
+仅在用户主动点击时于新标签打开，是逃生入口而不是 iframe 或默认首屏。
 
 ## 安装
 
@@ -100,19 +104,21 @@ agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行�
 
 ## 环境要求
 
-- **DSH `>=0.2.2-rc.5 <0.3.0 || >=0.2.3-alpha.3 <0.3.0 || >=0.3.0-rc.2 <0.4.0`**
+- **DSH `>=0.2.2-rc.5 <0.3.0 || >=0.2.3-alpha.3 <0.3.0 || >=0.3.0-rc.2 <0.4.0 || >=0.4.0-rc.1 <0.5.0`**
   —— 声明在 `engines.dsh` 里，超出范围的宿主会被 Plugin Manager 拒绝。客户端
   半边用到 `uiConversation`、`locale`、`documentPreviews` 和 `sidebar` 文档预览
-  动作槽位。
+  动作槽位。0.4.0-rc.1 起 `workspaceFiles.readBytes` 改收 `WorkspaceLocation`；
+  插件同时保留 0.3 的字符串参数回退，见下文。
 - **Node ≥ 22.19.0** —— 侧栏预览用 `CompressionStream('deflate-raw')` 压缩文档并
   自行拼出链接片段。
 - **网页版和网络只在需要时使用** —— viewer、Mermaid、CSV 本地表格和许可文本随
   包装在 `runtime/assets/`；预览这些资源都来自本地，不需要先从 CDN 下载。
   `search_shapes` 的图形索引（首次约 4.8 MB）和图标服务仍需网络。没有 Desktop
-  时，卡片、轮末面板、窗口预览和右侧栏都在页面内用这些随包资源渲染；编辑/导出
-  链接打开 `https://app.diagrams.net/`。外部的 `viewer.diagrams.net` iframe 只在
-  遇到未知的 `#create` 负载或本地渲染失败时作为最后兜底。`baseUrl` /
-  `DRAWIO_BASE_URL` 可把编辑链接指向自建实例。
+  时，卡片、轮末面板、窗口预览和右侧栏都在页面内用这些随包资源渲染。在线编辑是
+  显式操作：只有用户点击 **在线编辑** 才会把图表交给官方 `embed.diagrams.net`
+  编辑器，且仅在 `baseUrl` 为默认 `https://app.diagrams.net/` 时提供；自建实例不会
+  被悄悄发到公共编辑器，仍可用本地预览或新标签链接。`baseUrl` / `DRAWIO_BASE_URL`
+  可把编辑链接指向自建实例。
 - **draw.io Desktop（可选，推荐）** —— 装了它的命令行后，预览先由 Host 用
   Desktop 渲染，`save_diagram` 可导出与验证，`export_diagram` 覆盖全部格式，
   `convert_diagram` 处理 Visio / Mermaid / CSV 输入，`arrange_diagram` 使用编辑器
@@ -136,7 +142,7 @@ agent 会调用 `mcp__drawio__open_drawio_xml`，结果同时出现在工具行�
 | 字段 | 默认 | 含义 |
 |---|---|---|
 | `drawioCli` | `''`（自动探测） | draw.io 可执行文件路径；空值时使用进程环境 `DRAWIO_CLI`，再依次查找常见安装位置和 `PATH`。同一个值同时交给 Host 路由和 MCP 子进程。便携版/非标准安装时设置它。 |
-| `baseUrl` | `''`（`https://app.diagrams.net/`） | 编辑/打开链接使用的 Web 版地址；空值时使用进程环境 `DRAWIO_BASE_URL`。无 Desktop 时，内联预览的网页查看器只在默认 `app.diagrams.net` 下使用；自建实例默认走随包 viewer，避免把图发送到公共查看器。 |
+| `baseUrl` | `''`（`https://app.diagrams.net/`） | 编辑/打开链接使用的 Web 版地址；空值时使用进程环境 `DRAWIO_BASE_URL`。无 Desktop 时，官方嵌入式在线编辑器只在默认 `app.diagrams.net` 下按需提供；自建实例走随包本地预览，新标签链接仍指向配置的实例，避免把图发送到公共编辑器。 |
 | `openBrowser` | 未设置 | `true` 时 `open_drawio_*` 直接打开系统浏览器；Web/Desktop 客户端保持关闭；headless / SDK / ACP 等没有 Web 客户端的 profile 建议设为 `true`。未设置时跟随进程环境 `DRAWIO_BROWSER`。 |
 
 MCP 行的 `command`、`cwd`、`args`、`env` 由 bundle 根据 Host 服务生成；不要覆盖它的 `env`，否则会丢掉统一的 `DRAWIO_BROWSER` / `DRAWIO_BASE_URL` / `DRAWIO_CLI` 值。其余高级变量仍从 DSH 进程环境继承：`DRAWIO_ICON_SERVICE_URL`、`DRAWIO_ELK_URL`、`DRAWIO_SHAPE_INDEX_URL`、`DRAWIO_NORMALIZE`、`DRAWIO_CLI_TIMEOUT_MS`。
@@ -153,7 +159,9 @@ XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频
 | DSH 日志里出现 `spawn C:\…\node.exe ENOENT` | 行的 `cwd` 指向了不存在的目录。当前版本由 bundle 自身推导；若仍有旧覆盖写死了路径，删掉那行覆盖。 |
 | 卡片显示 *非绘图文件* / *Unexpected token inside opening tag* | 图表 XML 非法（最常见是 `style` 里出现未转义的引号）。让 agent 重新输出 XML，或修正该属性。 |
 | 侧栏显示 XML 而不是图 | profile 没有侧栏文档预览包。否则预览会随包 viewer 在页面内渲染；装了 Desktop 时由 Host 通过 CLI 渲染。 |
-| 无 Desktop 时预览转圈或空白 | 内置预览都在页面内使用随包 viewer/Mermaid/CSV 表格，不等待网络。若底部仍出现兜底条并显示“网页版预览”，点“本地预览”：公共查看器冷启动要加载整套在线编辑器，可能白屏数十秒。 |
+| 无 Desktop 时预览转圈或空白 | 内置预览都在页面内使用随包 viewer/Mermaid/CSV 表格，不等待网络。先看本地预览是否已出现；本地渲染本身失败时会显示明确错误和重试/打开网页版入口，而不再静默嵌入外部 viewer。 |
+| 点「在线编辑」后提示当前离线或未能及时就绪 | 在线编辑器需要网络，首次冷启动可能要十几秒。弹窗会先显示加载进度，约 8 秒后提示网络较慢，45 秒仍未完成 `init → load` 握手才判定本轮超时。可按提示重试、在网页版新标签打开，或返回本地预览；原文件不会被修改。 |
+| 想保留在线编辑的修改 | 点弹窗底部的 **下载编辑副本**，浏览器会保存 `diagram-edited.drawio`。当前版本只下载副本，不写回 DSH 工作区或原文件；Mermaid/CSV 编辑后也保存为 `.drawio` XML。 |
 | `export_diagram` / `convert_diagram` / `arrange_diagram` 说 draw.io 未安装 | 这些工具需要 Desktop CLI。CLI 依次在 `drawioCli`、`DRAWIO_CLI`、常见安装位置和 `PATH` 中查找；先用 `draw.io.exe -V` 确认，便携版请在 Host 行配置 `drawioCli`。也可以在网页版手动导出/转换/布局。 |
 | 第一次 `search_shapes` 很慢 | 首次使用会下载约 4.8 MB 的图形索引；进程内保留内存缓存，按用户落盘的缓存之后每次启动用 ETag 重验证。 |
 | 新发布的版本从镜像源装不上 | 镜像对新包有同步延迟；把 `npm_config_registry` 指向 `https://registry.npmjs.org`，或稍等。 |
@@ -164,12 +172,14 @@ XML 规则），改成 `on-demand` 能省 token——但这个插件用得够频
 
 每次 `open_drawio_*` 调用返回一个带 fragment 的 draw.io URL：MCP 服务器把工具的
 `content` 参数压缩编码后放进 fragment，由浏览器解码。浏览器端有 Desktop 时用本机
-CLI 渲染，否则在页面内用随包 viewer/Mermaid/CSV 表格直接渲染；编辑/导出链接打开
-`app.diagrams.net`。只有未知的 `#create` 负载或本地渲染失败才会回退到嵌入
-`viewer.diagrams.net`；常规预览不等待这个外部页面。有 Desktop 时，客户端把图表
-XML POST 给本插件自己的 Host 路由（`/drawio/render`、`/drawio/open`），由本机
-Desktop CLI 处理。返回之前，服务器会修复并规范化 XML——泄漏的 tool-call 标签、
-未转义字符、边关系、缺失的边几何、过小的容器。
+CLI 渲染，否则在页面内用随包 viewer/Mermaid/CSV 表格直接渲染。新标签里的
+`app.diagrams.net/#R` 只作备用；没有 Desktop 时的内嵌编辑统一走官方
+`embed.diagrams.net`，不再尝试框住禁止嵌入的 `app.diagrams.net`。只有未知的
+`#create` 负载既没有本地渲染器、也无法交给 embed 编辑器时，才保留旧的外部只读
+`viewer.diagrams.net` 兼容路径；常规预览和本地渲染失败都不再等待该外部页面。
+有 Desktop 时，客户端把图表 XML POST 给本插件自己的 Host 路由
+（`/drawio/render`、`/drawio/open`），由本机 Desktop CLI 处理。返回之前，服务器会
+修复并规范化 XML——泄漏的 tool-call 标签、未转义字符、边关系、缺失的边几何、过小的容器。
 
 客户端半边（`client.js`）贡献两个扩展点：
 
@@ -183,13 +193,55 @@ Desktop CLI 处理。返回之前，服务器会修复并规范化 XML——泄�
 从会话日志而不是客户端内存推导面板，是它「按轮次」且不会跨会话串台的原因。可见
 文本统一走 Client 的 locale 服务，命名空间为 `drawio`。
 
-文件项通过 `remote.workspaceFiles.readBytes(sessionId, path, …)` 读取，和右侧栏预览
-使用同一个受会话限制的 remote。若该轮用 `present` 交付了 `.drawio` 文件，最终交付
-的文件会替代文件工具产生的中间目标，不会把临时文件额外显示成面板。
+文件项通过 `remote.workspaceFiles.readBytes` 读取，和右侧栏预览使用同一个受会话
+限制的 remote。DSH 0.4 的签名是 `(sessionId, { path, hostId? }, options, signal)`，
+路径必须是绝对路径；DSH 0.3 是 `(sessionId, path, options, signal)`。适配器先按新
+契约传 `WorkspaceLocation`，若新调用未返回数据再退回旧字符串路径，所以两个大版本
+都能读取本地 Host 上的已保存文件。关联服务同时通过 `remote:workspaceFiles`（0.4
+冒号键）与 `remote.workspaceFiles`（0.3 点号键）注入，读取器用集合去重并在释放时
+通知订阅者，兼容层不会重复持有或提前清空 reader。若该轮用 `present` 交付了
+`.drawio` 文件，最终交付的文件会替代文件工具产生的中间目标，不会把临时文件额外
+显示成面板。
 
 registration 走 `ctx.inject(['uiConversation'], …)` 而不是在 `apply` 里
 `ctx.get()`：conversation 服务不保证在本模块 apply 时已存在，而一次静默失败的
 注册会让每一轮都失去面板。
+
+### 在线编辑（无 Desktop）
+
+只有 Host 报告 `available: false`、链接来自默认官方编辑器基址、并且已有可交给
+编辑器的完整负载时，本地工具条或 CSV 表头才显示 **在线编辑**。它不用于有 Desktop
+的路径，也不在网络预热时自动加载。
+
+- **官方入口。** 点击后打开大型模态弹窗，按需创建 iframe：
+  `https://embed.diagrams.net/?embed=1&proto=json&spin=1&libraries=1&noSaveBtn=1&saveAndExit=0&noExitBtn=1&suppressNewWindows=1`。
+  `app.diagrams.net` 的 `frame-ancestors` 拒绝被 DSH 嵌入，因此从不作为 iframe 源。
+- **协议。** 只接受来自该 iframe 窗口且 `origin === "https://embed.diagrams.net"`
+  的 JSON 字符串事件；所有 `postMessage` 的 `targetOrigin` 都精确指定，不使用 `*`。
+  收到 `init` 后发送 `load`：文档传完整 XML（`autosave: 1`、`modified`、标题、
+  深色标记）；Mermaid / CSV 传 `descriptor: { format, data }`。收到 `load` 才进入就绪态。
+  `init → load → export` 的 XML 往返同时覆盖这三类负载。
+- **加载与错误状态。** 加载期间弹窗显示带无障碍进度条的加载层并保留后台本地预览，
+  约 8 秒后换成“网络可能较慢”的说明；45 秒仍未完成握手才显示超时错误。离线时
+  根本不挂载 iframe，立即给出离线说明。编辑器返回错误或 `load` 带 `error` 会结束
+  本次加载并显示明确错误。错误面板提供 **重试**、**在网页版新标签打开** 和
+  **返回本地预览**；本地渲染失败本身也会显示错误与重试/在线编辑/新标签入口，不再
+  静默换成外部只读 viewer。
+- **保存副本，不写回。** 弹窗头部由 DSH 提供标题和关闭按钮，底部提供状态行与
+  **下载编辑副本**。点击后向编辑器发送 `{action: "export", format: "xml"}`，收到
+  `export.xml` 后由浏览器保存 `diagram-edited.drawio`，并显示“已下载编辑副本，原文件
+  未被改写”。Mermaid / CSV 的编辑结果同样保存为 `.drawio` XML，界面会明确说明。
+- **不丢修改。** `autosave` 事件标记脏状态并递增修订号；导出期间如果又有新修改，
+  旧快照下载成功后仍保持未保存状态。关闭正在导出或有未下载修改的弹窗时先显示确认，
+  默认焦点在 **继续编辑**，Esc 先取消确认，只有明确选择 **放弃并关闭** 才丢弃；
+  有未下载修改时还注册 `beforeunload` 提醒。导出报错或 10 秒未响应会在编辑器仍保留、
+  修改仍可重试的状态下显示错误。
+- **隔离与主题。** iframe 使用
+  `sandbox="allow-scripts allow-same-origin allow-modals"`、`allow="clipboard-write"`、
+  `referrerPolicy="no-referrer"`；没有顶层导航、弹窗逃逸等权限，新窗口能力由 URL
+  参数关闭。加载消息的 `dark` 读取 DSH 的主题背景 token，令牌不可用时退回
+  `prefers-color-scheme`。弹窗本身复用宿主风格的模态层：页面滚动锁定、Esc/Tab
+  焦点圈、关闭后归还焦点，并支持嵌套在内层预览窗口之上。
 
 ### 右侧栏的已保存文件
 
@@ -238,7 +290,10 @@ Host 半边注册四条仅限 owner 的 `/drawio` 路由：`status`、`render`�
 `/drawio/assets/viewer-static.min.js` 与 `/drawio/assets/mermaid.min.js`。卡片提交
 的是图表 XML，从不提交路径；`render` 与 `open` 只写插件缓存下的生成文件。
 `open-file` 是唯一接触用户文件的路由：它按该 Session 的 workspace 根解析地址，拒绝
-根外路径，并先解析符号链接。
+根外路径，并先解析符号链接。DSH 0.4 把作用域的 `workspaceRoot` 换成了
+`roots: [{ host, rootDir }]`；路由只取经过验证的本机 `local` 绑定，兼容 0.3 的
+旧字段，并对仅属于远程执行主机的路径或带 `?host=` 的地址明确拒绝，避免把远程目录
+误当成本机桌面路径。
 
 那个 action 是一枚 **24px 描边 split**，和同一行平台自己的「打开方式」按钮用同一套尺寸：
 0.5px 边框、同一条 hairline 分隔、两段各自的悬停背景，所以每段都是真正可点的目标，而
@@ -246,13 +301,14 @@ Host 半边注册四条仅限 owner 的 `/drawio` 路由：`status`、`render`�
 "draw.io"不会在一行里出现两次；展开的菜单读作"图表"和"纯文本"，是两个模式，而不是一个
 产品加一个格式。它保持平台的文字形态：模式名是那一行里唯一说明"在看什么"的文字。
 
-网页查看器自带的浮动工具栏（缩放、自适应、打印）在网页预览模式下可用。它的快照
-按钮写剪贴板在这里无法工作：frame 带 `allow="clipboard-write"`，这消除了
-*permissions policy* 的拒绝，但浏览器对跨源文档仍然回答 *Write permission denied*
-——嵌入方可以委派策略，却永远无法授予权限本身。导出请走查看器的打印对话框（另存为
-PDF），或走 **在网页版中打开** / **在桌面版打开**，那里由编辑器官而不是 frame 完成
-导出。本地预览模式使用本插件自己的下载按钮：`.drawio` 预览保存完整文档，Mermaid
-保存源文件。
+无 Desktop 时，**在线编辑** 弹窗里的菜单、工具按钮、页面标签和图形库由官方编辑器
+在 iframe 内绘制；外层标题、提供方标识、关闭按钮、状态行与 **下载编辑副本** 由
+本插件绘制。官方自带的 Save / Save and exit / Exit 通过 URL 参数隐藏，宿主用
+`export` 动作取得当前 XML，再由浏览器下载，因此不会出现两套保存按钮或让人误以为
+已写回原文件。iframe 的 `allow` 只委派 `clipboard-write`，让编辑器内的复制操作
+有可用的策略基础；具体系统剪贴板行为仍由浏览器和用户手势决定，本插件的下载不依赖
+剪贴板。旧的外部 `viewer.diagrams.net` 只用于未知 `#create` 兼容路径，它仍使用自己
+的只读工具栏。
 
 认领的是后缀而不是文件类型：viewer 菜单里仍然列出纯文本实现，所以 XML 源码一键可
 达，而一个只是名字叫 `*.drawio` 的无关文件会明确说明这一点——并给出同样的退路——
@@ -318,8 +374,8 @@ PDF），或走 **在网页版中打开** / **在桌面版打开**，那里由�
 
 ### 脚本
 
-只有 `prepare-runtime.mjs`、`repatch.mjs`、`validate.mjs`、`test-runtime.mjs`
-和 `test-client.mjs` 会随包发布，其余是仓库里的开发工具。
+只有 `prepare-runtime.mjs`、`repatch.mjs`、`validate.mjs`、`test-runtime.mjs`、
+`test-client.mjs` 和 `test-editor.mjs` 会随包发布，其余是仓库里的开发工具。
 
 | 脚本 | 用途 |
 |---|---|
@@ -330,6 +386,7 @@ PDF），或走 **在网页版中打开** / **在桌面版打开**，那里由�
 | `validate.mjs` | 校验清单、locale、patch YAML（含 `!!js`）、图标与随包资源哈希；缺少 `js-yaml` 时失败 |
 | `test-runtime.mjs` | 校验 Host 配置 schema、路径约束、配置的 CLI 解析、保存/备份行为、导出路径解析和 413 路由响应 |
 | `test-client.mjs` | 用事件夹具校验客户端 `drawioTurn` 投影（不需要浏览器） |
+| `test-editor.mjs` | 用 Node 断言、React 19、jsdom 与官方 semver 校验编辑器协议/状态机、离线与超时/错误/放弃确认等真实组件交互、workspace-files 双契约及 `engines.dsh` 兼容范围；不访问网络 |
 | `probe.mjs` | 不启动 DSH，直接握手 stdio 服务器并列出工具 |
 | `inspect-url.mjs` | 解码分享出去的 draw.io 链接并打印其标签 |
 | `session-timeline.cjs` | 打印某个已存会话的工具时间线（用于排查"为什么没发生"） |
@@ -370,15 +427,22 @@ PDF），或走 **在网页版中打开** / **在桌面版打开**，那里由�
 - 预览工具栏的下载按钮保存的是 `.drawio` 源文件（Mermaid 为 `.mmd`、CSV 为 `.csv` 源文件），
   不再导出 SVG。要 SVG 或 PDF / PNG 等成品，用 `export_diagram`（draw.io
   命令行），或 `scripts/render.mjs`（无头 Edge，不需要命令行）。
-- 预览是只读的，内置负载都按 **Desktop → 随包渲染器** 选择。有 Desktop 时 Host
-  用 CLI 渲染；无 Desktop 时在页面内使用随包 viewer（`mermaid.min.js` 与
-  `viewer-static.min.js` 随包），右侧栏文件与轮末面板同样如此。没有侧栏文档预览
-  包的 profile 只是不认领后缀，文件按文本显示。`viewer.diagrams.net` iframe 只在
-  未知 `#create` 负载或本地渲染失败时兜底，它的冷启动可能白屏数十秒。
+- **预览是只读的，在线编辑是用户点击后的独立模态操作。** 预览始终按
+  **Desktop → 随包渲染器** 选择。有 Desktop 时 Host 用 CLI 渲染；无 Desktop 时在
+  页面内使用随包 viewer（`mermaid.min.js` 与 `viewer-static.min.js` 随包），右侧栏
+  文件与轮末面板同样如此。没有侧栏文档预览包的 profile 只是不认领后缀，文件按文本
+  显示。没有 Desktop 时可点 **在线编辑** 进入官方嵌入编辑器，但它依赖网络；第三方
+  在线编辑器不可用（离线、受限、超时或协议错误）时保留本地预览并明确报错。
+  `viewer.diagrams.net` 只保留给未知 `#create` 负载的旧兼容路径，不再是本地渲染
+  失败的兜底。
+- **在线编辑只下载副本，不写回。** 弹窗导出的文件由浏览器下载为
+  `diagram-edited.drawio`；它不会修改原始 `.drawio`、右侧栏打开的字节或对话中的原
+  预览，也不会自动保存到工作区。需要持久化时由用户保存下载文件，或显式让 agent 用
+  `save_diagram` / `set_page` 写入工作区。
 - Mermaid 在没有 Desktop 时始终由随包 Mermaid 在页面内渲染（第二套渲染器，排版与
   主题和编辑器不完全一致）。CSV 在没有 Desktop 时只有本地简化表格，不还原
-  draw.io 的自动布局。要求与编辑器严格一致时，请安装 draw.io Desktop 或设置
-  `drawioCli`。
+  draw.io 的自动布局。要求与编辑器严格一致时，可安装 draw.io Desktop 或设置
+  `drawioCli`，也可按需点 **在线编辑** 使用官网编辑器后下载 `.drawio` 副本。
 
 ## 参与贡献
 
@@ -388,16 +452,17 @@ PDF），或走 **在网页版中打开** / **在桌面版打开**，那里由�
 ```bash
 git clone https://github.com/andykwokatgithub/dsh-drawio-mcp
 cd dsh-drawio-mcp
-npm install               # 安装根目录开发依赖（js-yaml），用于 patch 校验
+npm install               # 安装根目录开发依赖：js-yaml、React、jsdom、semver
 npm run prepare-runtime   # 把 vendored 服务器装进 runtime/
 npm test                  # 语法 + 清单、locale、patch、图标、资源校验
 ```
 
-CI 在 Node 22.19.0 与 22.x 上跑同样的三个脚本，并额外做语法检查、绝对路径 grep、
-构建脚本和 tarball 内容检查；`npm test` 还会检查 `runtime/normalize-via-cli.mjs`
-的语法，但不跑这些 CI 专属检查。改 `cordis.patch.yml` 时必须保证 MCP 行里没有绝对
-路径——CI 会 grep；改 `client.js` 应该在活的 DSH 里试，因为客户端半边只存在于 Web
-UI 之中。
+CI 在 Node 22.19.0 与 22.x 上跑同样的测试脚本（包括 React/jsdom 的编辑器行为与
+协议检查），并额外做语法检查、绝对路径 grep、构建脚本和 tarball 内容检查。
+`npm test` 也会检查 `runtime/normalize-via-cli.mjs` 的语法，但不跑这些 CI 专属检查。
+改 `cordis.patch.yml` 时必须保证 MCP 行里没有绝对路径——CI 会 grep；改 `client.js`
+应该在活的 DSH 里试，因为客户端半边只存在于 Web UI 之中。在线编辑的真实外部协议
+还需在能访问 `embed.diagrams.net` 的浏览器中验收；不访问外网的自动化测试不替代该步。
 
 开发环境搭建、CI 强制的规则和 PR 约定见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 
@@ -428,10 +493,15 @@ commit。
   fragment 不随 HTTP 请求上传，由对话卡片与侧栏在浏览器里解码。有 Desktop 时，
   客户端把图表 XML POST 给本插件自己的 Host 路由（`/drawio/render`、`/drawio/open`），
   由本机 Desktop CLI 处理。无 Desktop 时，内置预览由随包 viewer/Mermaid/CSV 表格
-  在本机处理；主动点开编辑/导出链接，或走最后兜底的 `viewer.diagrams.net`，会把
-  fragment 交给 `app.diagrams.net` / `viewer.diagrams.net`，这些站点会接触图表
-  内容。敏感图优先装 Desktop，或把 `baseUrl` 指向可信自建实例。`search_shapes`
-  的图形索引、ELK 包和图标服务仍可能访问外部源。
+  在本机处理，不访问外部图表服务。**按需在线编辑是远程第三方路径：** 只有用户点
+  **在线编辑** 后，客户端才加载 `https://embed.diagrams.net/` 的脚本，并把图表内容
+  通过 `postMessage` 交给 iframe。官方说明编辑器数据在客户端传递，桌面与本地预览
+  不会加载该远程脚本；但远程编辑器代码客观上有能力接触图表内容，并会发起自身的
+  静态资源与运营请求（包括图表/CSV 在线导入时的字体等）。主动点开 **在网页版中
+  打开** 会把 `#R` / `#create` 片段交给 `app.diagrams.net`。未识别的旧 `#create`
+  兼容路径才可能使用 `viewer.diagrams.net`。敏感图只用 Desktop 或随包本地预览；
+  不要把敏感图送到公共在线编辑器，自建 `baseUrl` 时插件不会自动启用公共 embed。
+  `search_shapes` 的图形索引、ELK 包和图标服务仍可能访问外部源。
 - **文件工具会读写 agent 指定的文件。** `list_pages`、`get_page`、`set_page`、
   `save_diagram`、`export_diagram`、`convert_diagram` 和 `arrange_diagram` 接受
   `.drawio` / `.xml` 路径（`convert_diagram` 还会读 `.vsdx`、`.mmd`、`.csv`）；
@@ -457,6 +527,13 @@ commit。
 - **默认不弹浏览器。** `openBrowser` 未设置时跟随 `DRAWIO_BROWSER`，出厂为 off；
   只有卡片和侧栏自己的按钮会打开网页版或桌面应用。headless / SDK / ACP profile
   可显式设 `openBrowser: true`，让 `open_drawio_*` 直接打开系统浏览器。
+- **嵌入式在线编辑器受约束。** 代码只在用户点击后挂载官方 `embed.diagrams.net`；
+  iframe 设 `sandbox="allow-scripts allow-same-origin allow-modals"`，不放行顶层导航
+  或弹窗逃逸；`postMessage` 的发送目标固定为精确 origin，接收同时校验 `origin`
+  与 `source`。弹窗与内置编辑器工具栏均由 DSH 的 React 组件绘制，不使用 `eval`、
+  动态远程脚本注入或 `dangerouslySetInnerHTML` 注入 XML；导出由 DSH 自己接收
+  `export.xml` 并作为浏览器下载保存，不自动写盘。需要在网络层完全禁止第三方编辑器
+  的环境，可采用出口策略阻断 `embed.diagrams.net`，失败会显示明确错误并保留本地预览。
 
 漏洞请私下报告——见 [`SECURITY.md`](SECURITY.md)，不要为它开公开 issue。
 

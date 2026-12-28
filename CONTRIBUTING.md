@@ -7,9 +7,9 @@ Issues and pull requests are welcome.
 ```bash
 git clone https://github.com/andykwokatgithub/dsh-drawio-mcp
 cd dsh-drawio-mcp
-npm install               # root devDependency (js-yaml) used by validate.mjs
+npm install               # root devDependencies: js-yaml, React, jsdom, semver
 npm run prepare-runtime   # binds the vendored server into runtime/
-npm test                  # syntax + manifest, locale, patch, icon, asset and fixture checks
+npm test                  # syntax + manifest + runtime + projection + React/jsdom editor suites
 ```
 
 CI runs the same three check scripts on the floor Node version the manifest
@@ -21,12 +21,12 @@ build-script and tarball-content checks. `npm test` also syntax-checks
 
 | Path | Change it when |
 |---|---|
-| `client.js` | the card, turn panel, sidebar preview or their strings change |
+| `client.js` | the card, turn panel, sidebar preview, on-demand embed editor, fallback states or their strings change |
 | `cordis.patch.yml` | the MCP row's command, args, cwd, env or startup behaviour changes |
 | `index.js` | the Host half must publish something the patch injects (the runtime directory and the resolved runtime env) |
 | `locale/{en,zh}.json` | the Plugin Manager title, description or detail document changes |
 | `docs/` | the plugin-detail page or its illustration changes |
-| `scripts/` | a dev tool changes; `prepare-runtime`, `repatch`, `validate`, `test-runtime` and `test-client` ship with the package |
+| `scripts/` | a dev tool changes; `prepare-runtime`, `repatch`, `validate`, `test-runtime`, `test-client` and `test-editor` ship with the package |
 
 ## Rules CI enforces
 
@@ -50,6 +50,10 @@ build-script and tarball-content checks. `npm test` also syntax-checks
   Web UI.
 - A `client.js` change should be tried in a live DSH — the client half only
   exists inside the Web UI — and a screenshot of the result helps the review.
+- Offline editor tests cover protocol origin/source checks, state transitions and
+  React behavior. When touching the embed path, also verify real
+  `embed.diagrams.net` in a browser when the network allows it, including the
+  desktop-absent gate, download and explicit timeout/offline states.
 - Add an `## Unreleased` entry to `CHANGELOG.md` describing the user-visible
   change; the release workflow publishes whatever the version and tag agree on.
 - The README is bilingual: change `README.md` and `README.zh-CN.md` together.

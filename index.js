@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { configureDrawioCli } from './runtime/normalize-via-cli.mjs'
 import {
   desktopStatus,
+  localWorkspaceRoot,
   openFile,
   openInDesktop,
   parseFileAddress,
@@ -359,7 +360,34 @@ export function apply(ctx, config = {})
                 throw Object.assign(new Error('no Session matches that file address'), { statusCode: 404 })
               }
 
-              await openFile(resolveAddress(address, scope.workspaceRoot))
+              if (parsed.hostId !== undefined)
+              {
+                throw Object.assign(
+                  new Error('draw.io Desktop can only open files on the local computer; this address names an execution host'),
+                  { statusCode: 422 },
+                )
+              }
+
+              // DSH 0.3 exposes scope.workspaceRoot. DSH 0.4 replaced it with
+              // scope.roots = [{ host, rootDir }]; only the local binding can be
+              // opened by the desktop application installed on this Host.
+              const workspaceRoot = localWorkspaceRoot(scope)
+
+              if (workspaceRoot === undefined)
+              {
+                const remoteOnly = Array.isArray(scope.roots) &&
+                  scope.roots.some(binding => binding !== null && typeof binding === "object" &&
+                    binding.host !== null && typeof binding.host === "object" && binding.host.kind === "exec-host")
+
+                throw Object.assign(
+                  new Error(remoteOnly
+                    ? 'draw.io Desktop can only open files on the local computer; this Session uses a remote execution host'
+                    : 'this Session has no local workspace root that draw.io Desktop can open'),
+                  { statusCode: remoteOnly ? 422 : 404 },
+                )
+              }
+
+              await openFile(resolveAddress(address, workspaceRoot))
               sendJson(response, 200, { opened: true })
             }
             catch (error)

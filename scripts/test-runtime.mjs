@@ -44,6 +44,19 @@ try {
     () => host.resolveAddress(outsideAddress, workDir),
     error => error && error.statusCode === 403,
   )
+
+  // DSH 0.4 replaced WorkspaceFileScope.workspaceRoot with verified
+  // { host, rootDir } bindings. Only a local binding may become a local path for
+  // draw.io Desktop; a remote execution-host directory must never be used here.
+  assert.equal(host.localWorkspaceRoot({ workspaceRoot: workDir }), workDir, 'DSH 0.3 workspaceRoot still resolves')
+  assert.equal(host.localWorkspaceRoot({ sessionId: 's1', roots: [{ host: { kind: 'local' }, rootDir: workDir }] }), workDir, 'DSH 0.4 local binding resolves')
+  assert.equal(host.localWorkspaceRoot({ sessionId: 's1', roots: [{ host: { kind: 'exec-host', id: 'dev-01' }, rootDir: workDir }] }), undefined, 'remote binding is not a local root')
+  assert.equal(host.localWorkspaceRoot({ sessionId: 's1', roots: [] }), undefined)
+  assert.equal(host.localWorkspaceRoot(null), undefined)
+  assert.equal(host.parseFileAddress(insideAddress).hostId, undefined)
+  const withHost = host.parseFileAddress(insideAddress + '?host=dev-01')
+  assert.equal(withHost.sessionId, 's1')
+  assert.equal(withHost.hostId, 'dev-01')
 } finally {
   normalize.configureDrawioCli('')
   rmSync(workspace, { recursive: true, force: true })
@@ -114,12 +127,27 @@ try {
   )
 }
 
-// An over-limit body gets a real 413 response instead of a torn-down socket.
+// Host routes: an over-limit body gets a real 413 response instead of a torn-down
+// socket; /drawio/open-file resolves both the 0.3 and 0.4 workspace scope shapes
+// and refuses execution-host addresses before touching the desktop launcher.
 {
   const routes = new Map()
+  const openRoot = mkdtempSync(join(tmpdir(), 'dsh-drawio-open-'))
+  const openTarget = join(openRoot, 'sidebar.drawio')
+  writeFileSync(openTarget, '<mxfile><diagram id="p" name="P"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel></diagram></mxfile>')
+  const scopes = []
+  const workspaceFiles = {
+    async scopeOf(sessionId) {
+      scopes.push(sessionId)
+      if (sessionId === 's-new') return { sessionId, roots: [{ host: { kind: 'local' }, rootDir: openRoot }] }
+      if (sessionId === 's-old') return { workspaceRoot: openRoot }
+      if (sessionId === 's-remote') return { sessionId, roots: [{ host: { kind: 'exec-host', id: 'dev-01' }, rootDir: openRoot }] }
+      return undefined
+    },
+  }
   index.apply({
     provide() {},
-    get() { return undefined },
+    get(name) { return name === 'workspaceFiles' ? workspaceFiles : undefined },
     effect(fn) { const dispose = fn(); return () => { if (typeof dispose === 'function') dispose() } },
     inject(keys, callback) {
       if (!keys.includes('webServer')) return
@@ -134,7 +162,7 @@ try {
         effect(fn) { dispose = fn(); return () => { if (typeof dispose === 'function') dispose() } },
       })
     },
-  }, { baseUrl: '', drawioCli: '' })
+  }, { baseUrl: '', drawioCli: process.execPath })
 
   const server = createServer((request, response) => {
     const route = routes.get(String(request.url).split('?')[0])
@@ -160,10 +188,47 @@ try {
     assert.equal(response.status, 413)
     const payload = await response.json()
     assert.match(String(payload.error), /larger than the route accepts/)
+
+    const openAddress = async (address) => fetch('http://127.0.0.1:' + port + '/drawio/open-file', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address }),
+    })
+
+    // Regression for DSH 0.4.0-rc.1: the old handler read scope.workspaceRoot,
+    // which is gone in 0.4, so scope.workspaceRoot was undefined and resolve()
+    // threw before draw.io was ever launched.
+    const modern = await openAddress('dsh-resource://file/session/s-new/sidebar.drawio')
+    assert.equal(modern.status, 200)
+    assert.deepEqual(await modern.json(), { opened: true })
+    assert.equal(scopes.includes('s-new'), true)
+
+    // DSH 0.3 hosts still use the old scope shape.
+    const legacy = await openAddress('dsh-resource://file/session/s-old/sidebar.drawio')
+    assert.equal(legacy.status, 200)
+    assert.deepEqual(await legacy.json(), { opened: true })
+
+    // A remote execution-host path is not a local desktop path, even when its
+    // spelling happens to exist on this machine.
+    const remote = await openAddress('dsh-resource://file/session/s-remote/sidebar.drawio')
+    assert.equal(remote.status, 422)
+    assert.match(String((await remote.json()).error), /only open files on the local computer/)
+
+    // The 0.4 address may carry ?host=<execution-host-id>; never ignore it and
+    // mistakenly open the same local path for a remote Session.
+    const hosted = await openAddress('dsh-resource://file/session/s-new/sidebar.drawio?host=dev-01')
+    assert.equal(hosted.status, 422)
+    assert.match(String((await hosted.json()).error), /execution host/)
+
+    const unknown = await openAddress('dsh-resource://file/session/s-missing/sidebar.drawio')
+    assert.equal(unknown.status, 404)
+    assert.match(String((await unknown.json()).error), /no Session/)
   } finally {
     server.closeAllConnections?.()
     await new Promise(resolve => server.close(resolve))
+    await new Promise(resolve => setTimeout(resolve, 150))
+    rmSync(openRoot, { recursive: true, force: true })
   }
 }
 
-console.log('runtime checks: config, path containment, configured CLI, save/backup, export path, 413 ok')
+console.log('runtime checks: config, path containment, configured CLI, save/backup, export path, 413, open-file 0.3/0.4 scopes ok')

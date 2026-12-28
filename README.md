@@ -13,7 +13,8 @@ Mounts the official [draw.io MCP server](https://github.com/jgraph/drawio-mcp)
 it returns in the conversation: an inline card, a collapsible panel at the turn
 tail, and a sidebar preview for saved `.drawio` files. The agent draws with twelve
 tools under `mcp__drawio__*`; you look at the result without leaving the chat, and
-no browser tab opens unless you ask for one.
+no browser tab opens unless you ask for one. Without Desktop, you can also open the
+official embedded editor on demand and download an edited copy.
 
 **Contents** · [Features](#features) · [Install](#install) · [Quick start](#quick-start) ·
 [Requirements](#requirements) · [Configuration](#configuration) ·
@@ -52,18 +53,24 @@ complete `.drawio` document, with no Host round trip, no CLI and nothing to
 install. A Mermaid or CSV `#create=` link has no `.drawio` document, so its button is
 **Download source** and saves the `.mmd` or `.csv` source. The button names itself in a
 tooltip and to a screen reader, and carries hover, press and keyboard-focus
-states. The online web viewer uses its own toolbar instead.
+states. Without Desktop the toolbar also offers **Edit online**: only that click
+loads the official embedded editor, and **Download edited copy** saves the result as
+a new `.drawio` without modifying the original file.
 
 The bar sits centred under the drawing, at every zoom. It does not move when the
 surface scrolls: a control that shifts while the user is zooming reads as the
 surface answering something they did not ask.
 
-**No browser unless asked.** `openBrowser` defaults to off; the card's and
-sidebar's **Open in web app** controls open `https://app.diagrams.net/`, while
-*Open in desktop* launches the installed application. Desktop is preferred for
-previews, export, conversion and opening when it is installed. Without it,
-online editing/export goes through the web app; when the web app is unreachable,
-the bundled viewer/Mermaid/CSV table provides a read-only offline preview.
+**No browser and no online editor unless asked.** `openBrowser` defaults to off;
+the card's and sidebar's **Open in web app** controls open `https://app.diagrams.net/`,
+while *Open in desktop* launches the installed application. Desktop is preferred
+for previews, export, conversion and opening when installed. Without Desktop,
+**the bundled viewer/Mermaid/CSV table renders a local read-only preview immediately**.
+Editing is an explicit second step: **Edit online** opens a large dialog that loads
+the official `embed.diagrams.net` editor on demand. Offline, timeout or editor errors
+produce clear, recoverable messages while the local preview and original file stay
+untouched. `app.diagrams.net/#R` opens in a new tab only when the user clicks it: it
+is an escape hatch, never an iframe or the default first paint.
 
 ## Install
 
@@ -112,10 +119,12 @@ Session's workspace-files remote and expands to the same local preview.
 
 ## Requirements
 
-- **DSH `>=0.2.2-rc.5 <0.3.0 || >=0.2.3-alpha.3 <0.3.0 || >=0.3.0-rc.2 <0.4.0`**
+- **DSH `>=0.2.2-rc.5 <0.3.0 || >=0.2.3-alpha.3 <0.3.0 || >=0.3.0-rc.2 <0.4.0 || >=0.4.0-rc.1 <0.5.0`**
   — declared as `engines.dsh`, so Plugin Manager refuses a host outside that
   range. The client half uses `uiConversation`, `locale`,
-  `documentPreviews` and the sidebars' document-action slot.
+  `documentPreviews` and the sidebars' document-action slot. DSH 0.4.0-rc.1
+  changed `workspaceFiles.readBytes` to take a `WorkspaceLocation`; the plugin
+  keeps a legacy string fallback for 0.3, described below.
 - **Node ≥ 22.19.0** — the sidebar preview compresses the document with
   `CompressionStream('deflate-raw')` and computes the fragment itself.
 - **Network and the web app only when needed** — the viewer, Mermaid, the local
@@ -123,11 +132,12 @@ Session's workspace-files remote and expands to the same local preview.
   previews without a CDN download. `search_shapes`'s shape index (≈4.8 MB on
   first use) and the icon service still use the network. Without Desktop, the
   cards, turn panels, window preview and right Sidebar all render in-process
-  with those bundled assets. Editing/export links open
-  `https://app.diagrams.net/`. The public `viewer.diagrams.net` iframe is only
-  a last-resort fallback for an unknown `#create` payload or a local render
-  failure. `baseUrl` / `DRAWIO_BASE_URL` can point the editor link at a
-  self-hosted instance.
+  with those bundled assets. Online editing is explicit: only **Edit online**
+  hands the diagram to the official `embed.diagrams.net` editor, and it is offered
+  only when `baseUrl` is the default `https://app.diagrams.net/`. A custom or
+  self-hosted base is never silently sent to the public editor and keeps local
+  preview plus its new-tab links. `baseUrl` / `DRAWIO_BASE_URL` can point those
+  links at a self-hosted instance.
 - **draw.io Desktop (optional, recommended)** — when its CLI is installed, the
   Host renders previews with Desktop first, `save_diagram` can export and
   verify, `export_diagram` covers every format, `convert_diagram` handles
@@ -154,7 +164,7 @@ bundle's own patch.
 | Field | Default | Meaning |
 |---|---|---|
 | `drawioCli` | `''` (auto-detect) | Path to the draw.io executable; empty uses the process `DRAWIO_CLI`, then the usual install locations and `PATH`. The same value goes to the Host routes and the MCP child. Set it for a portable or non-standard install. |
-| `baseUrl` | `''` (`https://app.diagrams.net/`) | Web-app base for edit/open links; empty uses process `DRAWIO_BASE_URL`. Without Desktop, the inline web viewer is used only for the default `app.diagrams.net`; a self-hosted base uses the bundled viewer by default so the diagram is not sent to the public viewer. |
+| `baseUrl` | `''` (`https://app.diagrams.net/`) | Web-app base for edit/open links; empty uses process `DRAWIO_BASE_URL`. Without Desktop, the official embedded online editor is offered on demand only for the default `app.diagrams.net`; a self-hosted base uses the bundled local preview and keeps new-tab links on the configured instance, so the diagram is not sent to the public editor. |
 | `openBrowser` | unset | `true` opens the system browser from `open_drawio_*`; leave off for Web/Desktop. Set it for headless / SDK / ACP profiles that have no Web client. Unset follows process `DRAWIO_BROWSER`. |
 
 The MCP row's `command`, `cwd`, `args` and `env` are generated by the bundle
@@ -177,7 +187,9 @@ round trip every time costs more than the tokens.
 | `spawn C:\…\node.exe ENOENT` in the DSH log | The row's `cwd` pointed at a directory that does not exist. This version derives it from the bundle itself; if a stale patch still pins a path, remove the override. |
 | A card says *非绘图文件* / *Unexpected token inside opening tag* | The diagram XML is malformed (an unescaped quote inside a `style` is the usual culprit). Ask the agent to re-emit the XML, or fix the attribute. |
 | The sidebar shows XML text instead of the diagram | The profile has no sidebar document-preview package. Otherwise the preview renders in-process with the bundled viewer, or through the Desktop CLI when installed. |
-| A preview spins or stays blank without Desktop | Built-in previews use the bundled viewer/Mermaid/CSV table without a network round trip. If a fallback footer shows **Web preview**, click **Preview locally**: the public viewer loads its whole online editor on a cold start and can stay white for tens of seconds. |
+| A preview spins or stays blank without Desktop | Built-in previews use the bundled viewer/Mermaid/CSV table without a network round trip. Check whether the local preview has appeared; a local render failure now shows an explicit error with Retry / online edit / web-app actions instead of silently framing an external viewer. |
+| After clicking Edit online, a message says you are offline or the editor was not ready in time | Online editing needs the network and the first cold load can take several seconds. The dialog shows progress first, softens the message after about 8 seconds, and only reports a timeout if the `init → load` handshake has not completed after 45 seconds. Retry, open the web app in a new tab, or return to the local preview; the original file is never modified. |
+| How do I keep changes made in the online editor? | Click **Download edited copy** in the dialog footer. The browser saves `diagram-edited.drawio`. This version only downloads a copy; it does not write back to the DSH workspace or the original file. Edited Mermaid/CSV content is also saved as `.drawio` XML. |
 | `export_diagram` / `convert_diagram` / `arrange_diagram` says draw.io is not installed | These tools need the Desktop CLI. It is looked up through `drawioCli`, `DRAWIO_CLI`, the usual install locations, then `PATH`. Check `draw.io.exe -V`; set `drawioCli` on the Host row for a portable install, or use the web app manually. |
 | `search_shapes` is slow the first time | It downloads the ≈4.8 MB shape index on first use; the process keeps it in memory and a per-user disk cache revalidates it with ETag on later starts. |
 | A newly published version does not install from a mirror registry | Mirrors lag newly published packages; point `npm_config_registry` at `https://registry.npmjs.org` or wait. |
@@ -190,12 +202,15 @@ Each `open_drawio_*` call returns a draw.io URL whose fragment carries the
 diagram: the MCP server compresses and encodes the tool's `content` argument and
 puts it in that fragment. The browser decodes it and renders with the installed
 Desktop CLI when available, otherwise in-process with the bundled
-viewer/Mermaid/CSV table. Editing/export links open `app.diagrams.net`. Only an
-unknown `#create` payload, or a local render failure, falls back to framing
-`viewer.diagrams.net`; the regular preview paths never wait for that external
-page. With Desktop, the Client POSTs the diagram XML to this plugin's own Host
-routes (`/drawio/render`, `/drawio/open`), which process it locally through the
-Desktop CLI. Beforehand the server repairs and normalizes the XML — leaked
+viewer/Mermaid/CSV table. `app.diagrams.net/#R` in a new tab remains a fallback;
+inline editing without Desktop uses the official `embed.diagrams.net` surface
+instead of trying to frame the unframeable `app.diagrams.net`. Only an unknown
+`#create` payload with neither a local renderer nor an embed load path keeps the
+legacy external read-only `viewer.diagrams.net` compatibility path. Regular
+previews and local render failures no longer wait for that external page. With
+Desktop, the Client POSTs the diagram XML to this plugin's own Host routes
+(`/drawio/render`, `/drawio/open`), which process it locally through the Desktop
+CLI. Beforehand the server repairs and normalizes the XML — leaked
 tool-call tags, unescaped characters, edge parenting, missing edge geometry,
 undersized containers.
 
@@ -213,15 +228,72 @@ Deriving the panel from the session log rather than client memory is what makes
 it per-turn and impossible to leak across sessions. Visible text goes through the
 Client locale service under the `drawio` namespace.
 
-The file entries are read with `remote.workspaceFiles.readBytes(sessionId,
-path, …)`, the same Session-confined remote the Sidebar preview uses. When a turn
-presents `.drawio` files, those final deliveries replace the file tools'
-intermediate targets (scratch files are not shown as extra panels).
+The file entries are read through `remote.workspaceFiles.readBytes`, the same
+Session-confined remote the Sidebar preview uses. DSH 0.4 takes
+`(sessionId, { path, hostId? }, options, signal)` and requires an absolute path;
+DSH 0.3 takes `(sessionId, path, options, signal)`. The adapter first passes a
+`WorkspaceLocation`; if the newer call returns no data it retries the legacy
+string path, so saved files remain readable on both majors. The associated service
+is injected under both `remote:workspaceFiles` (the 0.4 colon key) and
+`remote.workspaceFiles` (the 0.3 dotted key). A reader Set deduplicates the two
+aliases and notifies subscribers on release, so compatibility never holds a
+duplicate or drops the reader too early. When a turn presents `.drawio` files,
+those final deliveries replace the file tools' intermediate targets (scratch
+files are not shown as extra panels).
 
 The definition is registered through `ctx.inject(['uiConversation'], …)`, not
 `ctx.get()` inside `apply`: the conversation service is not guaranteed to exist
 while this Client module applies, and a registration that silently never happens
 costs every turn panel.
+
+### Online editing (without Desktop)
+
+The **Edit online** action appears in the local toolbar or CSV header only when
+the Host reports `available: false`, the links use the default official editor
+base, and a complete payload exists for the editor. It is not shown on the Desktop
+path and is never preloaded or warmed in the background.
+
+- **Official entry.** A click opens a large modal dialog and only then creates an
+  iframe for
+  `https://embed.diagrams.net/?embed=1&proto=json&spin=1&libraries=1&noSaveBtn=1&saveAndExit=0&noExitBtn=1&suppressNewWindows=1`.
+  `app.diagrams.net` refuses to be framed by `frame-ancestors`, so it is never
+  used as an iframe source.
+- **Protocol.** Only JSON-string events from that iframe window with
+  `origin === "https://embed.diagrams.net"` are accepted. Every `postMessage`
+  uses that exact `targetOrigin`, never `*`. After `init` the host sends `load`:
+  documents receive their complete XML (`autosave: 1`, `modified`, title and a
+  dark flag); Mermaid/CSV send `descriptor: { format, data }`. Only a `load`
+  response moves the dialog to ready. The XML round trip covers all three payload
+  classes and was verified over real `init → load → export`.
+- **Loading and error states.** While loading, an accessible progress bar and
+  explanatory layer sit over the still-mounted local preview. After about eight
+  seconds the text acknowledges a possibly slow network; only 45 seconds without
+  the handshake becomes a timeout error. Offline never mounts the iframe at all
+  and shows an immediate explanation. Editor errors or a `load` carrying
+  `error` stop that load with an explicit failure. Every failure offers **Retry**,
+  **Open web app in new tab** and **Back to local preview**. A local render
+  failure likewise shows an explicit error with Retry / online edit / new-tab
+  actions instead of silently replacing itself with an external read-only viewer.
+- **Copy download, not write-back.** DSH draws the dialog header, close control,
+  status line and **Download edited copy** action. That action sends
+  `{action: "export", format: "xml"}`; when `export.xml` arrives, the browser saves
+  `diagram-edited.drawio` and the footer confirms the original was not modified.
+  Edited Mermaid/CSV content is also saved as `.drawio` XML, and the UI says so.
+- **No silent loss.** `autosave` marks the state dirty and increments a revision.
+  If newer edits arrive while an export is in flight, the older snapshot downloads
+  but the dialog stays dirty. Closing with undownloaded changes or an export in
+  flight opens a confirmation focused on **Keep editing**; Escape only cancels
+  the confirmation and only **Discard and close** drops the edits. Dirty state
+  also installs a `beforeunload` warning. Export errors or a ten-second export
+  timeout keep the editor mounted and the edits retryable.
+- **Isolation and theme.** The iframe uses
+  `sandbox="allow-scripts allow-same-origin allow-modals"`,
+  `allow="clipboard-write"` and `referrerPolicy="no-referrer"`. It gets no
+  top-navigation or sandbox-escape permission; new-window features are disabled
+  by the URL parameter. The `load` message's `dark` reads DSH's theme background
+  token and falls back to `prefers-color-scheme`. The dialog reuses host-style
+  modal behavior: scroll lock, an Escape/Tab focus trap, focus restoration and
+  nesting above the existing preview window.
 
 ### Saved files in the right Sidebar
 
@@ -280,7 +352,11 @@ The Host half registers four owner-only routes under `/drawio`: `status`,
 card sends diagram XML, never a path; `render` and `open` write only generated
 files under the plugin's cache. `open-file` is the one route that touches a user
 file: it resolves the address against that Session's workspace root and refuses
-anything outside it, after resolving symlinks.
+anything outside it, after resolving symlinks. DSH 0.4 replaced the scope's
+`workspaceRoot` with `roots: [{ host, rootDir }]`; the route accepts the verified
+local `rootDir` binding and the legacy 0.3 property, while remote-execution-host-only
+paths and addresses carrying `?host=` are refused clearly instead of being
+mistaken for local desktop paths.
 
 That action is a 24px outlined split, with the same metrics as the platform's own
 open-with button in the same row: a 0.5px border, the same hairline divider and a
@@ -291,15 +367,18 @@ reads "图表" and "纯文本", two modes rather than a product and a format. It
 the platform's word form: the mode name is the one text in that row that says
 what is on screen.
 
-The web viewer's own floating toolbar (zoom, fit, print) works in web-preview
-mode. Its snapshot button copies to the clipboard and cannot be made to work
-from here: the frame carries `allow="clipboard-write"`, which removes the
-*permissions policy* refusal, but the browser still answers *Write permission
-denied* for a cross-origin document — an embedder can delegate the policy, never
-grant the permission itself. Export through the web viewer's print dialog (save
-as PDF), or through **Open in web app**, where the editor rather than a frame
-does the export. Local preview mode uses this plugin's own download button: the
-complete `.drawio` document, or the Mermaid source.
+Without Desktop, the **Edit online** dialog gets its menus, tool buttons, page
+tabs and shape libraries from the official editor inside the iframe. The outer
+title, provider label, close control, status line and **Download edited copy**
+belong to this plugin. The vendor's Save / Save and exit / Exit buttons are hidden
+through URL parameters; the host asks for the current XML with `export` and saves
+it as a browser download. That avoids duplicate save controls and any impression
+that the original file was rewritten. The iframe's `allow` delegates only
+`clipboard-write`, giving the editor a policy basis for copy actions; actual
+system-clipboard behaviour still depends on the browser and a user gesture, and
+this plugin's download does not rely on the clipboard. The legacy external
+`viewer.diagrams.net` path for unknown `#create` payloads keeps its own read-only
+toolbar.
 
 The claim is a suffix, not a file type: the viewer menu still lists the plain text
 implementation, so the XML source is one click away and an unrelated file merely
@@ -374,9 +453,9 @@ right and one that has a line through a box.
 
 ### Scripts
 
-Only `prepare-runtime.mjs`, `repatch.mjs`, `validate.mjs`, `test-runtime.mjs`
-and `test-client.mjs` are published; the rest are development tools in this
-repository.
+Only `prepare-runtime.mjs`, `repatch.mjs`, `validate.mjs`, `test-runtime.mjs`,
+`test-client.mjs` and `test-editor.mjs` are published; the rest are development
+tools in this repository.
 
 | Script | Purpose |
 |---|---|
@@ -387,6 +466,7 @@ repository.
 | `validate.mjs` | Check the manifest, locales, patch YAML (including `!!js`), icon and bundled asset hashes; fails if `js-yaml` is not installed |
 | `test-runtime.mjs` | Check the Host config schema, path containment, configured CLI resolution, save/backup behaviour, export path resolution and the 413 route response |
 | `test-client.mjs` | Check the Client `drawioTurn` projection against event fixtures (no browser) |
+| `test-editor.mjs` | Use Node assertions, React 19, jsdom and official semver to cover the embed protocol/state machine, real component interactions (loading, dirty, export failure, discard confirmation, offline, slow, timeout, retry isolation, editor error), the dual workspace-files contract and the accepted `engines.dsh` range; no network access |
 | `probe.mjs` | Handshake the stdio server and list its tools without DSH |
 | `inspect-url.mjs` | Decode a shared draw.io link and print its labels |
 | `session-timeline.cjs` | Print one stored session's tool timeline (for "why didn't X happen") |
@@ -437,19 +517,29 @@ reloads.
   source for a Mermaid link); it no longer exports SVG. An SVG, PNG or PDF
   deliverable comes from `export_diagram` through the CLI, or from
   `scripts/render.mjs` (PNG, headless Edge) without it.
-- The previews are read-only and choose **Desktop → bundled renderer** for
-  every built-in payload. With Desktop, the Host renders through the CLI;
-  without it the bundled `viewer-static.min.js` renders documents in-process,
-  including right-Sidebar files and turn-tail panels. The public
-  `viewer.diagrams.net` iframe is only a last-resort fallback for an unknown
-  `#create` payload or a local render failure, and its cold start can be slow
-  and blank for tens of seconds. A profile without the sidebar
-  document-preview package simply gets no claim, and the file is shown as text.
+- **Previews are read-only; online editing is a separate, explicitly opened
+  modal.** Previews choose **Desktop → bundled renderer** for every built-in
+  payload. With Desktop, the Host renders through the CLI; without it the bundled
+  `viewer-static.min.js` renders documents in-process, including right-Sidebar
+  files and turn-tail panels. A profile without the sidebar document-preview
+  package simply gets no claim, and the file is shown as text. Without Desktop,
+  **Edit online** opens the official embedded editor, which needs the network.
+  When that third-party editor is unavailable (offline, restricted, timed out or
+  a protocol error), the local preview remains and the dialog explains what
+  happened. `viewer.diagrams.net` is kept only for the legacy unknown-#create
+  compatibility path; it is no longer a local-render failure fallback.
+- **Online editing downloads a copy; it does not write back.** The exported file
+  is saved by the browser as `diagram-edited.drawio`. It does not change the
+  original `.drawio`, the bytes opened by the Sidebar or the original preview in
+  the conversation, and it is not saved into the workspace automatically. To keep
+  it, the user chooses where to save the downloaded file or explicitly asks the
+  agent to write with `save_diagram` / `set_page`.
 - Mermaid without Desktop uses the bundled Mermaid renderer in-process — a
   second renderer whose layout and theme are not quite the editor's. CSV
   without Desktop shows only the local simplified table, not draw.io's
-  automatic layout. Install draw.io Desktop or set `drawioCli` if a preview
-  must match the editor exactly.
+  automatic layout. Install draw.io Desktop or set `drawioCli` when a preview must
+  match the editor exactly, or use **Edit online** on demand and download a
+  `.drawio` copy.
 
 ## Contributing
 
@@ -459,17 +549,20 @@ Issues and pull requests are welcome at
 ```bash
 git clone https://github.com/andykwokatgithub/dsh-drawio-mcp
 cd dsh-drawio-mcp
-npm install               # root devDependency (js-yaml) for the patch check
+npm install               # root devDependencies: js-yaml, React, jsdom, semver
 npm run prepare-runtime   # binds the vendored server into runtime/
 npm test                  # syntax + manifest, locale, patch, icon and asset checks
 ```
 
-CI runs the same three scripts on Node 22.19.0 and 22.x, plus syntax checks, the
-absolute-path grep and the build-script and tarball-content checks. `npm test`
-also syntax-checks `runtime/normalize-via-cli.mjs` but does not run those
-CI-only checks. A change to `cordis.patch.yml` must keep the MCP row free of
-absolute paths — CI greps for them — and a change to `client.js` should be tried
-against a live DSH, because the client half only exists inside the Web UI.
+CI runs the same test scripts on Node 22.19.0 and 22.x, including the React/jsdom
+editor behavior and protocol checks, plus syntax checks, the absolute-path grep
+and the build-script and tarball-content checks. `npm test` also syntax-checks
+`runtime/normalize-via-cli.mjs` but does not run those CI-only checks. A change to
+`cordis.patch.yml` must keep the MCP row free of absolute paths — CI greps for
+them — and a change to `client.js` should be tried against a live DSH, because the
+client half only exists inside the Web UI. The real external embed protocol also
+needs a browser check where `embed.diagrams.net` is reachable; offline unit tests
+do not replace that check.
 
 The development setup, the rules CI enforces and the pull-request conventions live
 in [`CONTRIBUTING.md`](CONTRIBUTING.md).
@@ -506,12 +599,20 @@ network once; the published tarball needs none.
   it in the browser. With Desktop, the Client POSTs the diagram XML to this
   plugin's own Host routes (`/drawio/render`, `/drawio/open`), which process it
   locally through the Desktop CLI. Without Desktop, the bundled
-  viewer/Mermaid/CSV table processes built-in previews locally; opening an
-  editing/export link or the last-resort external viewer fallback sends the
-  fragment to `app.diagrams.net` or `viewer.diagrams.net`, which can access the
-  diagram content. Prefer Desktop or a trusted self-hosted `baseUrl` for
-  sensitive diagrams. The shape index, ELK bundle and icon service may still
-  use external sources.
+  viewer/Mermaid/CSV table processes built-in previews locally without contacting
+  an external diagram service. **On-demand online editing is the remote
+  third-party path:** only after the user clicks **Edit online** does the Client
+  load scripts from `https://embed.diagrams.net/` and hand the diagram to that
+  iframe via `postMessage`. The vendor states that editor data travels
+  client-side; Desktop and local previews do not load those remote scripts, but
+  remote editor code is in a position to access the diagram and makes its own
+  asset and operational requests. Clicking **Open in web app** hands the
+  `#R` / `#create` fragment to `app.diagrams.net` directly. Only the legacy
+  unknown-#create path may use `viewer.diagrams.net`. Use Desktop or the bundled
+  local preview for sensitive diagrams; do not send them to the public online
+  editor. With a custom `baseUrl`, the public embed editor is not offered
+  automatically. The shape index, ELK bundle and icon service may still use
+  external sources.
 - **The file tools read and write files the agent names.** `list_pages`,
   `get_page`, `set_page`, `save_diagram`, `export_diagram`, `convert_diagram`
   and `arrange_diagram` accept `.drawio` / `.xml` paths (and `convert_diagram`
@@ -546,6 +647,17 @@ network once; the published tarball needs none.
   (off in the shipped profile); only the card and sidebar's own buttons open
   the web app or desktop application. A headless/SDK/ACP profile can set
   `openBrowser: true` so `open_drawio_*` opens the browser directly.
+- **The embedded online editor is constrained.** Its code is mounted only after
+  the user clicks, only from the official `embed.diagrams.net`; the iframe sets
+  `sandbox="allow-scripts allow-same-origin allow-modals"`, with no
+  top-navigation or sandbox-escape allowance. `postMessage` sends only to that
+  exact origin and accepts only messages with that `origin` and the expected
+  `source`. The dialog and editor toolbar are rendered by DSH React components
+  without `eval`, dynamic remote script injection or `dangerouslySetInnerHTML`
+  for XML. Export is an `export.xml` event saved as a browser download by DSH,
+  never an automatic disk write. Environments that must block third-party
+  editors at the network layer can deny `embed.diagrams.net`; the failure is
+  explicit and the local preview stays available.
 
 Report a vulnerability privately — see [`SECURITY.md`](SECURITY.md). Please do not
 open a public issue for one.

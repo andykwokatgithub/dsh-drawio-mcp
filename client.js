@@ -33,6 +33,16 @@ window.__ModuleLoader__.load({
     const DRAWIO_PREVIEW = 'dsh-drawio-mcp/diagram'
     const VIEWER_ORIGIN = 'https://viewer.diagrams.net/'
     const EDITOR_ORIGIN = 'https://app.diagrams.net/'
+    // The official editor that is explicitly designed to be framed by a host
+    // application. app.diagrams.net refuses framing, so it is never used here.
+    const EMBED_ORIGIN = 'https://embed.diagrams.net'
+    const EMBED_URL = EMBED_ORIGIN + '/?embed=1&proto=json&spin=1&libraries=1&noSaveBtn=1&saveAndExit=0&noExitBtn=1&suppressNewWindows=1'
+    // A cold embed load fetches the whole online editor. Measured on one
+    // network it took ~17s, while a warm load took ~1.8s: keep the preview
+    // visible, explain the wait, and only fail after a generous handshake budget.
+    const EMBED_SLOW_AFTER_MS = 8000
+    const EMBED_READY_TIMEOUT_MS = 45000
+    const EMBED_EXPORT_TIMEOUT_MS = 10000
     const HOST_STATUS = '/drawio/status'
     const HOST_RENDER = '/drawio/render'
     const HOST_OPEN = '/drawio/open'
@@ -41,16 +51,26 @@ window.__ModuleLoader__.load({
     // Set once the Client's workspace-files remote exists; see `apply`.
     // Components that read a saved diagram subscribe, so a panel mounted just
     // before the remote arrives retries instead of settling on "failed".
-    let workspaceFileReader = null
+    const workspaceFileReaders = new Set()
     const workspaceReaderListeners = new Set()
 
     function setWorkspaceFileReader(reader) {
-      workspaceFileReader = reader
+      workspaceFileReaders.add(reader)
       for (const listener of workspaceReaderListeners) {
         try {
           listener()
         } catch {
           // One listener's failure must not starve the others.
+        }
+      }
+      return () => {
+        if (!workspaceFileReaders.delete(reader)) return
+        for (const listener of workspaceReaderListeners) {
+          try {
+            listener()
+          } catch {
+            // One listener's failure must not starve the others.
+          }
         }
       }
     }
@@ -61,12 +81,46 @@ window.__ModuleLoader__.load({
     }
 
     function workspaceReaderReady() {
-      return workspaceFileReader !== null
+      return workspaceFileReaders.size > 0
     }
 
-    function readWorkspaceDiagram(sessionId, path, signal) {
-      if (workspaceFileReader === null) return Promise.resolve(null)
-      return workspaceFileReader(sessionId, path, signal)
+    function readWorkspaceDiagram(sessionId, location, signal) {
+      const reader = workspaceFileReaders.values().next().value
+      if (reader === undefined) return Promise.resolve(null)
+      return reader(sessionId, location, signal)
+    }
+
+    /**
+     * Read a file through workspace-files on either side of the DSH 0.4 API
+     * change. 0.3 takes `(sessionId, path, options, signal)`; 0.4 takes
+     * `(sessionId, { path, hostId? }, options, signal)` and insists on an
+     * absolute path. Try the newer shape first and retry the legacy shape only
+     * when the newer one did not return data, so both installed hosts work.
+     */
+    async function readWorkspaceBytesCompat(files, sessionId, location, options, signal) {
+      let first
+      let firstError
+      try {
+        first = await files.readBytes(sessionId, location, options, signal)
+        if (first !== null && first !== undefined && first.ok === true) return first
+      } catch (error) {
+        firstError = error
+      }
+      const legacyPath = typeof location === 'string'
+        ? location
+        : location !== null && typeof location === 'object' && typeof location.path === 'string'
+          ? location.path
+          : null
+      if (legacyPath !== null && typeof location !== 'string') {
+        try {
+          const legacy = await files.readBytes(sessionId, legacyPath, options, signal)
+          if (legacy !== null && legacy !== undefined && legacy.ok === true) return legacy
+        } catch {
+          // Preserve the first (current-contract) failure below.
+        }
+      }
+      if (firstError !== undefined) throw firstError
+      return first
     }
 
     // Visible text goes through the Client locale service; these strings are the
@@ -143,6 +197,38 @@ window.__ModuleLoader__.load({
           canvas: '图表画布',
           retry: '重试',
         },
+        editor: {
+          onlineEdit: '在线编辑',
+          onlineEditHint: '用官方在线编辑器编辑，完成后下载副本',
+          heading: '在线编辑 · {title}',
+          provider: '由 embed.diagrams.net 提供',
+          frame: 'draw.io 在线编辑器',
+          loading: '正在加载在线编辑器…首次加载可能需要十几秒。',
+          loadingHint: '本地预览仍保留在后台；加载完成前不会丢失。',
+          slow: '在线编辑器仍在加载，网络可能较慢。你可以继续等待，或关闭窗口使用本地预览。',
+          ready: '已就绪。修改后请下载编辑副本，不会自动改写原文件。',
+          dirty: '有尚未下载的修改；关闭前请先下载副本。',
+          exporting: '正在准备编辑后的 .drawio 副本…',
+          exported: '已下载编辑副本；原文件没有被改写。',
+          exportFailed: '未能取得编辑后的内容，请重试。编辑仍保留在编辑器中。',
+          descriptorNote: 'Mermaid / CSV 编辑结果将保存为 .drawio（XML）。',
+          download: '下载编辑副本',
+          downloadAgain: '再次下载副本',
+          openTab: '在网页版新标签打开',
+          continueLocal: '返回本地预览',
+          retry: '重试',
+          offlineTitle: '当前离线，无法加载在线编辑器',
+          offlineBody: '恢复网络后可以重试。本地预览和原文件均不受影响。',
+          timeoutTitle: '在线编辑器未能及时就绪',
+          timeoutBody: '可能是网络不可用、访问受限或首次加载超时。本地预览和原文件均未受影响。',
+          editorFailedTitle: '在线编辑器无法打开这张图',
+          editorFailedBody: '编辑器的响应异常，已停止本次加载。本地预览和原文件均未受影响。',
+          discardTitle: '放弃未下载的修改？',
+          discardBody: '关闭在线编辑器会丢失尚未下载的修改。原文件没有被修改。',
+          keepEditing: '继续编辑',
+          discard: '放弃并关闭',
+          serviceNote: '在线编辑由 diagrams.net 提供，需要网络。',
+        },
       },
       en: {
         card: {
@@ -210,6 +296,38 @@ window.__ModuleLoader__.load({
           canvas: 'Diagram canvas',
           retry: 'Retry',
         },
+        editor: {
+          onlineEdit: 'Edit online',
+          onlineEditHint: 'Edit with the official online editor, then download a copy',
+          heading: 'Edit online · {title}',
+          provider: 'Powered by embed.diagrams.net',
+          frame: 'draw.io online editor',
+          loading: 'Loading the online editor… the first load can take several seconds.',
+          loadingHint: 'Your local preview stays available in the background until the editor is ready.',
+          slow: 'The online editor is still loading; the network may be slow. Keep waiting, or close this window to use the local preview.',
+          ready: 'Ready. Download an edited copy when finished; existing files are never overwritten here.',
+          dirty: 'You have changes that have not been downloaded yet. Download a copy before closing.',
+          exporting: 'Preparing the edited .drawio copy…',
+          exported: 'Edited copy downloaded. The original file was not modified.',
+          exportFailed: 'Could not retrieve the edited content. Please retry; your edits remain in the editor.',
+          descriptorNote: 'Edited Mermaid / CSV content is saved as .drawio (XML).',
+          download: 'Download edited copy',
+          downloadAgain: 'Download again',
+          openTab: 'Open web app in new tab',
+          continueLocal: 'Back to local preview',
+          retry: 'Retry',
+          offlineTitle: 'You are offline — the online editor cannot load',
+          offlineBody: 'Retry when the network returns. Your local preview and original file are unaffected.',
+          timeoutTitle: 'The online editor did not become ready in time',
+          timeoutBody: 'The network may be unavailable or restricted, or this first load may have timed out. Your local preview and original file are untouched.',
+          editorFailedTitle: 'The online editor could not open this diagram',
+          editorFailedBody: 'The editor returned an invalid response, so this load was stopped. Your local preview and original file are untouched.',
+          discardTitle: 'Discard edits that were not downloaded?',
+          discardBody: 'Closing the online editor will lose changes that have not been downloaded. The original file was not modified.',
+          keepEditing: 'Keep editing',
+          discard: 'Discard and close',
+          serviceNote: 'Online editing is provided by diagrams.net and requires a network connection.',
+        },
       },
     }
     // When the Client has no locale service (a profile without the locale
@@ -223,6 +341,7 @@ window.__ModuleLoader__.load({
     const FALLBACK_LANGUAGE = prefersChinese ? DICTIONARY.zh : DICTIONARY.en
     const FALLBACK = FALLBACK_LANGUAGE.card
     const FALLBACK_PREVIEW = FALLBACK_LANGUAGE.preview
+    const FALLBACK_EDITOR = FALLBACK_LANGUAGE.editor
 
     /** One localized string, or the dictionary's own text when nothing answers. */
     function stringOf(t, key, fallback) {
@@ -237,6 +356,48 @@ window.__ModuleLoader__.load({
       return fallback
     }
 
+    /** Strings for the on-demand official embed editor, shared by card and document surfaces. */
+    function editorLabels(t) {
+      const fill = (key, params) => {
+        let text = stringOf(t, 'editor.' + key, FALLBACK_EDITOR[key])
+        if (params !== undefined) {
+          for (const name of Object.keys(params)) text = text.split('{' + name + '}').join(String(params[name]))
+        }
+        return text
+      }
+      return {
+        onlineEdit: () => fill('onlineEdit'),
+        onlineEditHint: () => fill('onlineEditHint'),
+        editorHeading: title => fill('heading', { title }),
+        editorProvider: () => fill('provider'),
+        editorFrame: () => fill('frame'),
+        editorLoading: () => fill('loading'),
+        editorLoadingHint: () => fill('loadingHint'),
+        editorSlow: () => fill('slow'),
+        editorReady: () => fill('ready'),
+        editorDirty: () => fill('dirty'),
+        editorExporting: () => fill('exporting'),
+        editorExported: () => fill('exported'),
+        editorExportFailed: () => fill('exportFailed'),
+        editorDescriptorNote: () => fill('descriptorNote'),
+        editorDownload: () => fill('download'),
+        editorDownloadAgain: () => fill('downloadAgain'),
+        editorOpenTab: () => fill('openTab'),
+        editorContinueLocal: () => fill('continueLocal'),
+        editorOfflineTitle: () => fill('offlineTitle'),
+        editorOfflineBody: () => fill('offlineBody'),
+        editorTimeoutTitle: () => fill('timeoutTitle'),
+        editorTimeoutBody: () => fill('timeoutBody'),
+        editorFailedTitle: () => fill('editorFailedTitle'),
+        editorFailedBody: () => fill('editorFailedBody'),
+        editorDiscardTitle: () => fill('discardTitle'),
+        editorDiscardBody: () => fill('discardBody'),
+        editorKeepEditing: () => fill('keepEditing'),
+        editorDiscard: () => fill('discard'),
+        editorServiceNote: () => fill('serviceNote'),
+      }
+    }
+
     /** Resolve the card's strings, falling back when no locale service is present. */
     function labelsFor(t) {
       const fill = (key, params) => {
@@ -247,6 +408,7 @@ window.__ModuleLoader__.load({
         return text
       }
       return {
+        ...editorLabels(t),
         title: () => fill('title'),
         subtitle: () => fill('subtitle'),
         more: () => fill('more'),
@@ -292,6 +454,7 @@ window.__ModuleLoader__.load({
     function previewLabels(t) {
       const fill = key => stringOf(t, 'preview.' + key, FALLBACK_PREVIEW[key])
       return {
+        ...editorLabels(t),
         frame: () => fill('frame'),
         loading: () => fill('loading'),
         failed: () => fill('failed'),
@@ -362,6 +525,19 @@ window.__ModuleLoader__.load({
       return base.endsWith('/') ? base : base + '/'
     }
 
+    /**
+     * Whether the on-demand third-party editor may be offered: only without a
+     * usable Desktop CLI, only with the official default editor base, and only
+     * for links that actually point at app.diagrams.net. A self-hosted base is
+     * never silently handed to the public embed.diagrams.net site.
+     */
+    function canOfferOnlineEditor(desktop, editorUrl) {
+      return desktop !== null && desktop !== undefined &&
+        desktop.available === false &&
+        normalizedEditorBase(desktop.baseUrl) === EDITOR_ORIGIN &&
+        typeof editorUrl === 'string' && /^https?:\/\/app\.diagrams\.net\//i.test(editorUrl)
+    }
+
     // app.diagrams.net refuses framing (`frame-ancestors` limits it to Teams and
     // SharePoint), but viewer.diagrams.net serves the same document without that
     // restriction and is the read-only viewer the lightbox is meant for.
@@ -381,6 +557,151 @@ window.__ModuleLoader__.load({
         return viewer.toString()
       } catch {
         return null
+      }
+    }
+
+    // ------------------------------------------------- official embed editor --
+    // embed.diagrams.net is the official host-integration surface. Its parent
+    // protocol is deliberately small: wait for `init`, send `load`, then ask
+    // for the current XML with `export`. Everything below is kept free of DOM
+    // dependencies so the protocol and its state machine can be tested in Node.
+    function embedLoadAction(payload, title, dark) {
+      const common = {
+        action: 'load',
+        title: typeof title === 'string' ? title : '',
+        dark: dark === true,
+        autosave: 1,
+        modified: 'unsavedChanges',
+      }
+      if (payload !== null && typeof payload === 'object' && payload.kind === 'document' && typeof payload.xml === 'string') {
+        return { ...common, xml: payload.xml }
+      }
+      if (payload !== null && typeof payload === 'object' && payload.kind === 'descriptor' && typeof payload.data === 'string' &&
+        (payload.format === 'mermaid' || payload.format === 'csv')) {
+        return { ...common, descriptor: { format: payload.format, data: payload.data } }
+      }
+      throw new Error('drawio: unsupported online editor payload')
+    }
+
+    /** A JSON-protocol event from our own frame and nowhere else, or null. */
+    function embedEventOf(event, sourceWindow) {
+      if (event === null || event === undefined || sourceWindow === null || sourceWindow === undefined) return null
+      if (event.origin !== EMBED_ORIGIN || event.source !== sourceWindow) return null
+      if (typeof event.data !== 'string' || event.data.length === 0) return null
+      try {
+        const message = JSON.parse(event.data)
+        if (message === null || typeof message !== 'object' || Array.isArray(message) || typeof message.event !== 'string') return null
+        return message
+      } catch {
+        return null
+      }
+    }
+
+    /** Relative luminance (0..1) of a CSS hex/rgb colour token, or null when unknown. */
+    function colorLuminance(value) {
+      if (typeof value !== 'string') return null
+      const text = value.trim()
+      const hex = /^#([0-9a-f]{3,8})$/i.exec(text)
+      if (hex !== null) {
+        const digits = hex[1]
+        if (digits.length === 3 || digits.length === 4) {
+          const r = parseInt(digits[0] + digits[0], 16)
+          const g = parseInt(digits[1] + digits[1], 16)
+          const b = parseInt(digits[2] + digits[2], 16)
+          return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+        }
+        if (digits.length === 6 || digits.length === 8) {
+          const r = parseInt(digits.slice(0, 2), 16)
+          const g = parseInt(digits.slice(2, 4), 16)
+          const b = parseInt(digits.slice(4, 6), 16)
+          return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+        }
+        return null
+      }
+      const rgb = /^rgba?\(\s*(\d+(?:\.\d+)?)(?:\s*,\s*|\s+)(\d+(?:\.\d+)?)(?:\s*,\s*|\s+)(\d+(?:\.\d+)?)\s*(?:[,/][^)]*)?\)$/i.exec(text)
+      if (rgb === null) return null
+      const r = Number(rgb[1]), g = Number(rgb[2]), b = Number(rgb[3])
+      if (![r, g, b].every(channel => Number.isFinite(channel) && channel >= 0 && channel <= 255)) return null
+      return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+    }
+
+    /** Match the embedded editor to DSH's theme, falling back to the OS preference. */
+    function editorDarkAppearance() {
+      try {
+        if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && typeof document !== 'undefined') {
+          const style = window.getComputedStyle(document.body)
+          const token = style !== null && typeof style.getPropertyValue === 'function'
+            ? style.getPropertyValue('--dsw-alias-bg-layer-1')
+            : ''
+          const luminance = colorLuminance(token)
+          if (luminance !== null) return luminance < 0.5
+        }
+      } catch {
+        // A plain or test DOM without layout falls through to matchMedia.
+      }
+      try {
+        return typeof window !== 'undefined' && typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches === true
+      } catch {
+        return false
+      }
+    }
+
+    function embedInitialState(online) {
+      return online === false
+        ? { phase: 'failed', failure: 'offline', slow: false, dirty: false, status: 'idle', confirmClose: false, revision: 0, exportRevision: 0 }
+        : { phase: 'loading', failure: null, slow: false, dirty: false, status: 'idle', confirmClose: false, revision: 0, exportRevision: 0 }
+    }
+
+    /**
+     * Editor phases: loading -> ready -> exporting -> exported / exportError,
+     * with failed and dirty tracking. A load that fails never discards work:
+     * autosave snapshots increment `revision`, and an export only clears dirty
+     * when no newer autosave arrived while it was being produced.
+     */
+    function embedEditorReducer(state, action) {
+      switch (action.type) {
+        case 'retry':
+          return embedInitialState(action.online)
+        case 'slow':
+          return state.phase === 'loading' && !state.slow ? { ...state, slow: true } : state
+        case 'ready':
+          return state.phase === 'loading' ? { ...state, phase: 'ready', failure: null, slow: false } : state
+        case 'failed':
+          if (state.phase === 'ready' || state.phase === 'failed') return state
+          return { ...state, phase: 'failed', failure: action.reason, slow: false, status: 'idle' }
+        case 'dirty':
+          if (state.phase !== 'ready') return state
+          return {
+            ...state,
+            dirty: true,
+            revision: state.revision + 1,
+            status: state.status === 'exporting' ? 'exporting' : 'idle',
+          }
+        case 'exportStart':
+          if (state.phase !== 'ready' || state.status === 'exporting') return state
+          return { ...state, status: 'exporting', exportRevision: state.revision }
+        case 'exported': {
+          if (state.phase !== 'ready') return state
+          const stillDirty = state.revision !== state.exportRevision
+          return { ...state, dirty: stillDirty, status: stillDirty ? 'idle' : 'exported' }
+        }
+        case 'exportFailed':
+          return state.phase === 'ready' && state.status === 'exporting'
+            ? { ...state, status: 'exportError', dirty: true }
+            : state
+        case 'savedSnapshot':
+          return state.phase === 'ready'
+            ? { ...state, dirty: false, status: 'exported', exportRevision: state.revision }
+            : state
+        case 'requestClose':
+          return (state.dirty || state.status === 'exporting') && !state.confirmClose
+            ? { ...state, confirmClose: true }
+            : state
+        case 'cancelClose':
+          return state.confirmClose ? { ...state, confirmClose: false } : state
+        default:
+          return state
       }
     }
 
@@ -1379,6 +1700,13 @@ window.__ModuleLoader__.load({
     const MinusIcon = () => h(SvgIcon, { size: 16 }, h('path', { d: 'M2.6 7 H11.4' }))
     const PlusIcon = () =>
       h(SvgIcon, { size: 16 }, h('path', { d: 'M7 2.6 V11.4' }), h('path', { d: 'M2.6 7 H11.4' }))
+    const EditIcon = () =>
+      h(
+        SvgIcon,
+        { size: 14 },
+        h('path', { d: 'M8.9 2.7 L11.3 5.1 L4.8 11.6 L2.2 12 L2.6 9.4 Z' }),
+        h('path', { d: 'M7.8 3.8 L10.2 6.2' }),
+      )
 
     // The Fit / 1:1 toggle draws the action it performs, not the state it is in.
     // A frame with its corners pulled in is what every viewer uses for "fit";
@@ -1636,7 +1964,7 @@ window.__ModuleLoader__.load({
      * size — 1:1 is the stage scale inverted, since the surface scales an SVG
      * the viewer already drew for its stage.
      */
-    function ZoomSurface({ rendered, style, labels, pagerInfo, download }) {
+    function ZoomSurface({ rendered, style, labels, pagerInfo, download, onEdit }) {
       const frameRef = React.useRef(null)
       const surfaceRef = React.useRef(null)
       const viewRef = React.useRef({
@@ -1958,6 +2286,30 @@ window.__ModuleLoader__.load({
           h(DownloadIcon, {}),
         ),
       )
+      const editTools = typeof onEdit !== 'function'
+        ? null
+        : h(
+            'div',
+            { style: zoomStyles.group },
+            h(
+              ToolButton,
+              {
+                label: labels.onlineEdit(),
+                title: labels.onlineEditHint(),
+                onClick: onEdit,
+                style: {
+                  gap: 5,
+                  padding: '0 8px',
+                  fontWeight: 600,
+                  background: 'var(--dsw-alias-brand-primary)',
+                  borderColor: 'var(--dsw-alias-brand-primary)',
+                  color: '#FFFFFF',
+                },
+              },
+              h(EditIcon, {}),
+              h('span', null, labels.onlineEdit()),
+            ),
+          )
       const pageVoice = pagerInfo === null || pagerInfo === undefined
         ? ''
         : (labels.pageOf ? labels.pageOf(pagerInfo.index + 1, pagerInfo.total) : '') +
@@ -1984,6 +2336,7 @@ window.__ModuleLoader__.load({
           h('div', { ref: surfaceRef, style: zoomStyles.surface }),
         ),
         h('div', { style: zoomStyles.tools },
+          editTools,
           pager,
           downloadTools,
           h('div', { style: zoomStyles.group },
@@ -2055,14 +2408,13 @@ window.__ModuleLoader__.load({
       const desktop = useDesktopStatus()
       const online = useOnlineStatus()
       const [preferLocal, setPreferLocal] = React.useState(false)
+      const [editing, setEditing] = React.useState(false)
       const payload = React.useMemo(() => payloadOf(editorUrl), [editorUrl])
       const mermaid = payload !== null && payload.kind === 'create' && payload.spec.type === 'mermaid'
         ? payload.spec
         : null
       const viewerUrl = typeof editorUrl === 'string' ? viewerUrlOf(editorUrl) : null
-      const publicEditor = desktop !== null &&
-        normalizedEditorBase(desktop.baseUrl) === 'https://app.diagrams.net/' &&
-        typeof editorUrl === 'string' && /^https?:\/\/app\.diagrams\.net\//i.test(editorUrl)
+      const publicEditor = canOfferOnlineEditor(desktop, editorUrl)
       const selfRendered = typeof xml === 'string' || (payload !== null && payload.kind === 'document')
       const csv = payload !== null && payload.kind === 'create' && payload.spec.type === 'csv'
       // With Desktop, the installed engine renders. Without Desktop, every
@@ -2087,6 +2439,29 @@ window.__ModuleLoader__.load({
       // reads the original source instead.
       const downloadXml = typeof xml === 'string' ? xml : pages.kind === 'ready' ? pages.source : undefined
       const download = useDiagramDownload(localMode ? editorUrl : null, downloadXml)
+      // The official online editor is an on-demand editing surface for the
+      // no-Desktop online path only. A custom/self-hosted base URL is never
+      // silently sent to the public embed origin.
+      const createSource = useCreateSource(editorUrl)
+      let editPayload = null
+      if (desktop !== null && desktop.available === false && publicEditor) {
+        if (mermaid !== null && createSource !== null && createSource !== undefined && createSource.type === 'mermaid') {
+          editPayload = { kind: 'descriptor', format: 'mermaid', data: createSource.text }
+        } else if (csv && createSource !== null && createSource !== undefined && createSource.type === 'csv') {
+          editPayload = { kind: 'descriptor', format: 'csv', data: createSource.text }
+        } else if (typeof downloadXml === 'string' && downloadXml.trim() !== '') {
+          editPayload = { kind: 'document', xml: downloadXml }
+        }
+      }
+      const editorLayer = editing && editPayload !== null
+        ? h(OnlineEditorDialog, {
+            payload: editPayload,
+            title,
+            editorUrl,
+            labels,
+            onClose: () => setEditing(false),
+          })
+        : null
       const [index, setIndex] = React.useState(0)
       const total = pages.kind === 'ready' ? pages.pages.length : 0
       const settled = total > 0 ? Math.min(index, total - 1) : 0
@@ -2108,27 +2483,44 @@ window.__ModuleLoader__.load({
         })
       }
       if (localMode && payload !== null && payload.kind === 'create' && payload.spec.type === 'csv') {
-        return h(CsvFallback, { editorUrl, labels, style })
+        return h(
+          React.Fragment,
+          null,
+          h(CsvFallback, {
+            editorUrl,
+            labels,
+            style,
+            source: createSource,
+            onEdit: editPayload === null ? undefined : () => setEditing(true),
+          }),
+          editorLayer,
+        )
       }
       const active = mermaid === null ? rendered : mermaidRendered
       if (active.kind === 'ready') {
-        return h(ZoomSurface, {
-          rendered: active,
-          style,
-          labels,
-          download,
-          // A Mermaid diagram is one drawing: it has no pages to page through.
-          pagerInfo: mermaid === null && total > 1
-              ? {
-                  index: settled,
-                  total,
-                  items: pages.pages.map(entry => entry.name ?? ''),
-                  prev: settled > 0 ? () => setIndex(settled - 1) : null,
-                  next: settled < total - 1 ? () => setIndex(settled + 1) : null,
-                  go: position => setIndex(position),
-                }
-            : null,
-        })
+        return h(
+          React.Fragment,
+          null,
+          h(ZoomSurface, {
+            rendered: active,
+            style,
+            labels,
+            download,
+            onEdit: editPayload === null ? undefined : () => setEditing(true),
+            // A Mermaid diagram is one drawing: it has no pages to page through.
+            pagerInfo: mermaid === null && total > 1
+                ? {
+                    index: settled,
+                    total,
+                    items: pages.pages.map(entry => entry.name ?? ''),
+                    prev: settled > 0 ? () => setIndex(settled - 1) : null,
+                    next: settled < total - 1 ? () => setIndex(settled + 1) : null,
+                    go: position => setIndex(position),
+                  }
+              : null,
+          }),
+          editorLayer,
+        )
       }
       // A document that produced no page, or one that failed to render, is a
       // failure rather than a slow load: without this the preview would sit on
@@ -2137,18 +2529,32 @@ window.__ModuleLoader__.load({
         ? !selfRendered || pages.kind === 'failed' || rendered.kind === 'failed'
         : mermaidRendered.kind === 'failed'
       if (failed) {
-        const remoteAllowed = online && publicEditor && viewerUrl !== null && desktop.available === true
-        if (!remoteAllowed) {
-          return h(
+        // The final failure state is always explicit. In particular, never
+        // replace a failed local preview with a silent external viewer frame:
+        // that made an offline/error state look like a blank white page.
+        const actions = []
+        if (typeof onRetry === 'function') {
+          actions.push(h('button', { key: 'retry', type: 'button', onClick: onRetry, style: styles.inlineButton }, labels.retry ? labels.retry() : 'Retry'))
+        }
+        if (editPayload !== null) {
+          actions.push(h('button', { key: 'edit', type: 'button', onClick: () => setEditing(true), style: styles.inlineButton }, labels.onlineEdit()))
+        }
+        if (typeof editorUrl === 'string' && editorUrl !== '' && online) {
+          actions.push(h('a', { key: 'web', href: editorUrl, target: '_blank', rel: 'noopener noreferrer', style: styles.inlineButton }, labels.edit()))
+        }
+        return h(
+          React.Fragment,
+          null,
+          h(
             'div',
             { role: 'alert', style: { ...styles.previewState, ...style } },
             h('span', null, status.failed),
-            typeof onRetry === 'function'
-              ? h('button', { type: 'button', onClick: onRetry, style: styles.inlineButton }, labels.retry ? labels.retry() : 'Retry')
+            actions.length > 0
+              ? h('span', { style: { display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 14 } }, actions)
               : null,
-          )
-        }
-        return h(PreviewFallback, { viewerUrl, editorUrl, title, labels, style })
+          ),
+          editorLayer,
+        )
       }
       return h(LoadingState, { text: status.loading, style })
     }
@@ -2254,36 +2660,11 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * The last resort after both the bundled viewer and the Host's Desktop
-     * renderer failed. The external viewer may still work (for example when
-     * only the bundled script is blocked), but the user gets an explicit line
-     * and a browser link instead of a silent empty frame.
-     */
-    function PreviewFallback({ viewerUrl, editorUrl, title, labels, style }) {
-      const browser = typeof editorUrl === 'string' && editorUrl !== ''
-      return h(
-        'div',
-        { style: { display: 'flex', flexDirection: 'column', minHeight: 240, ...style } },
-        h(
-          'div',
-          { style: { flex: 1, minHeight: 0, position: 'relative' } },
-          h(FittedFrame, { src: viewerUrl, title, ...FRAME_PROPS, style: { flex: 1, minHeight: 0 } }),
-        ),
-        h(
-          'div',
-          { style: styles.fallbackLine },
-          h('span', null, labels.fallback()),
-          browser
-            ? h('a', { href: editorUrl, target: '_blank', rel: 'noreferrer', style: styles.link }, labels.edit())
-            : null,
-        ),
-      )
-    }
-
-    /**
-     * The no-Desktop online path: the draw.io web viewer is the app's own
-     * renderer. A local button stays available for a blocked viewer or a
-     * network that disappears without the browser reporting it offline.
+     * Legacy path for an unknown #create payload the plugin cannot load into
+     * the official embed editor or render locally. Known payloads never use a
+     * remote read-only viewer: they render locally and offer the on-demand
+     * embed editor instead. The local button lets a user leave this legacy
+     * surface for the bundled renderer as well.
      */
     function WebPreview({ viewerUrl, editorUrl, title, labels, style, onLocalPreview }) {
       return h(
@@ -2344,8 +2725,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The offline last resort for a CSV create link: a simple local table. */
-    function CsvFallback({ editorUrl, labels, style }) {
-      const source = useCreateSource(editorUrl)
+    function CsvFallback({ editorUrl, labels, style, source, onEdit }) {
       if (source === undefined) {
         return h('p', { style: { ...styles.previewLine, minHeight: 120 } }, labels.loading())
       }
@@ -2360,7 +2740,24 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', minHeight: 240, ...style } },
-        h('div', { style: styles.fallbackLine }, h('span', null, labels.csvPreview())),
+        h(
+          'div',
+          { style: { ...styles.fallbackLine, justifyContent: 'space-between' } },
+          h('span', null, labels.csvPreview()),
+          typeof onEdit === 'function'
+            ? h(
+                ToolButton,
+                {
+                  label: labels.onlineEdit(),
+                  title: labels.onlineEditHint(),
+                  onClick: onEdit,
+                  style: { ...editorStyles.primaryButton, height: 28, minHeight: 28, padding: '0 10px', fontSize: 12 },
+                },
+                h(EditIcon, {}),
+                h('span', null, labels.onlineEdit()),
+              )
+            : null,
+        ),
         h(
           'div',
           { style: { flex: 1, minHeight: 0, overflow: 'auto', padding: 12 } },
@@ -2841,6 +3238,627 @@ window.__ModuleLoader__.load({
         fontWeight: 500,
         color: 'var(--dsw-alias-label-primary)',
       },
+    }
+
+    // ------------------------------------------------- online editor dialog --
+    const editorStyles = {
+      scrim: { ...barStyles.scrim, zIndex: 2147483001 },
+      modal: { ...barStyles.modal },
+      head: { ...barStyles.modalHead, alignItems: 'flex-start', gap: 16 },
+      titleWrap: { minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 4 },
+      provider: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        fontSize: 12,
+        lineHeight: '18px',
+        color: 'var(--dsw-alias-label-secondary)',
+      },
+      providerDot: {
+        width: 6,
+        height: 6,
+        borderRadius: 999,
+        background: 'var(--dsw-alias-brand-primary)',
+        flex: 'none',
+      },
+      body: {
+        position: 'relative',
+        flex: '1 1 auto',
+        minHeight: 0,
+        overflow: 'hidden',
+        background: 'var(--dsw-alias-bg-layer-1)',
+      },
+      frame: {
+        display: 'block',
+        width: '100%',
+        height: '100%',
+        border: 0,
+        background: 'var(--dsw-alias-bg-layer-1)',
+      },
+      layer: {
+        position: 'absolute',
+        inset: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        boxSizing: 'border-box',
+        padding: 32,
+        background: 'var(--dsw-alias-bg-layer-2)',
+        textAlign: 'center',
+      },
+      layerText: {
+        margin: 0,
+        maxWidth: 640,
+        fontSize: 13,
+        lineHeight: '20px',
+        color: 'var(--dsw-alias-label-secondary)',
+        whiteSpace: 'pre-wrap',
+      },
+      alertBadge: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 44,
+        height: 44,
+        borderRadius: 999,
+        background: 'var(--dsw-alias-interactive-bg-active)',
+        color: 'var(--dsw-alias-state-error-primary)',
+        flex: 'none',
+      },
+      alertTitle: {
+        margin: 0,
+        maxWidth: 720,
+        fontSize: 18,
+        lineHeight: '26px',
+        fontWeight: 600,
+        color: 'var(--dsw-alias-label-primary)',
+      },
+      alertBody: {
+        margin: 0,
+        maxWidth: 640,
+        fontSize: 13,
+        lineHeight: '21px',
+        color: 'var(--dsw-alias-label-secondary)',
+        whiteSpace: 'pre-wrap',
+      },
+      alertActions: { display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 6 },
+      footer: {
+        display: 'flex',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 12,
+        flex: 'none',
+        padding: '12px 24px',
+        borderTop: '1px solid var(--dsw-alias-border-l1)',
+        background: 'var(--dsw-alias-bg-layer-2)',
+      },
+      status: {
+        flex: '1 1 260px',
+        minWidth: 0,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        fontSize: 13,
+        lineHeight: '20px',
+        color: 'var(--dsw-alias-label-secondary)',
+      },
+      dot: { width: 8, height: 8, borderRadius: 999, flex: 'none', background: 'var(--dsw-alias-border-l2)' },
+      actions: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
+      primaryButton: {
+        height: 32,
+        minHeight: 32,
+        gap: 6,
+        padding: '0 12px',
+        fontSize: 13,
+        fontWeight: 600,
+        background: 'var(--dsw-alias-brand-primary)',
+        borderColor: 'var(--dsw-alias-brand-primary)',
+        color: '#FFFFFF',
+      },
+      secondaryButton: { height: 32, minHeight: 32, padding: '0 11px', fontSize: 13, whiteSpace: 'nowrap' },
+      linkAction: {
+        ...zoomStyles.button,
+        height: 32,
+        minHeight: 32,
+        padding: '0 11px',
+        fontSize: 13,
+        textDecoration: 'none',
+        whiteSpace: 'nowrap',
+      },
+      confirmLayer: {
+        position: 'absolute',
+        inset: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 24,
+        boxSizing: 'border-box',
+        background: 'var(--dsw-alias-bg-mask-1, var(--dsw-alias-bg-mask-3))',
+        backdropFilter: 'var(--dsw-mask-blur, none)',
+        WebkitBackdropFilter: 'var(--dsw-mask-blur, none)',
+      },
+      confirmCard: {
+        width: 'min(440px, 100%)',
+        boxSizing: 'border-box',
+        padding: 24,
+        borderRadius: 'var(--dsw-radius-panel, 12px)',
+        border: '1px solid var(--dsw-alias-border-l2)',
+        background: 'var(--dsw-alias-bg-layer-1)',
+        boxShadow: 'var(--dsw-elevation-prominent)',
+        color: 'var(--dsw-alias-label-primary)',
+      },
+      confirmTitle: { margin: 0, fontSize: 17, lineHeight: '25px', fontWeight: 600 },
+      confirmBody: {
+        margin: '8px 0 18px',
+        fontSize: 13,
+        lineHeight: '21px',
+        color: 'var(--dsw-alias-label-secondary)',
+      },
+      confirmActions: { display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
+      discardButton: {
+        height: 32,
+        minHeight: 32,
+        padding: '0 11px',
+        fontSize: 13,
+        color: 'var(--dsw-alias-state-error-primary)',
+        borderColor: 'var(--dsw-alias-state-error-primary)',
+      },
+    }
+
+    /**
+     * The on-demand official embed editor. Only mounted after a user clicks
+     * "在线编辑"; the local preview remains mounted underneath. The dialog owns
+     * the complete recovery UI: offline, slow load, timeout, editor error,
+     * export failure, and confirmation before discarding undownloaded edits.
+     */
+    function OnlineEditorDialog({ payload, title, editorUrl, labels, onClose, timing }) {
+      const online = useOnlineStatus()
+      const [state, dispatch] = React.useReducer(embedEditorReducer, online, embedInitialState)
+      const [generation, setGeneration] = React.useState(0)
+      const dialogRef = React.useRef(null)
+      const confirmCardRef = React.useRef(null)
+      const closeButtonRef = React.useRef(null)
+      const keepEditingRef = React.useRef(null)
+      const frameRef = React.useRef(null)
+      const exportTimerRef = React.useRef(undefined)
+      const pendingExportRef = React.useRef(false)
+      const exportRequestRevisionRef = React.useRef(0)
+      const revisionRef = React.useRef(0)
+      const dirtyRef = React.useRef(false)
+      const onCloseRef = React.useRef(onClose)
+      const payloadRef = React.useRef(payload)
+      const titleRef = React.useRef(title)
+      const stateRef = React.useRef(state)
+      const requestCloseRef = React.useRef(() => {})
+      const titleId = 'drawio-editor-title-' + React.useId()
+      const statusId = 'drawio-editor-status-' + React.useId()
+      const confirmId = 'drawio-editor-confirm-' + React.useId()
+      const slowAfterMs = timing !== null && timing !== undefined && Number.isFinite(timing.slowAfterMs) ? timing.slowAfterMs : EMBED_SLOW_AFTER_MS
+      const readyTimeoutMs = timing !== null && timing !== undefined && Number.isFinite(timing.readyTimeoutMs) ? timing.readyTimeoutMs : EMBED_READY_TIMEOUT_MS
+      const exportTimeoutMs = timing !== null && timing !== undefined && Number.isFinite(timing.exportTimeoutMs) ? timing.exportTimeoutMs : EMBED_EXPORT_TIMEOUT_MS
+      onCloseRef.current = onClose
+      payloadRef.current = payload
+      titleRef.current = title
+      stateRef.current = state
+
+      const isOnlineNow = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false)
+
+      requestCloseRef.current = () => {
+        if (dirtyRef.current || pendingExportRef.current) dispatch({ type: 'requestClose' })
+        else onCloseRef.current()
+      }
+
+      // Keep nested modal layers honest: this dialog takes focus on mount,
+      // returns it on unmount, traps Tab, and only the top layer handles Escape.
+      React.useEffect(() => {
+        const dialog = dialogRef.current
+        const layer = {}
+        const previouslyFocused = typeof document !== 'undefined' ? document.activeElement : null
+        pushModalLayer(layer)
+        if (closeButtonRef.current !== null) closeButtonRef.current.focus({ preventScroll: true })
+        const onKey = event => {
+          if (modalLayerStack[modalLayerStack.length - 1] !== layer) return
+          if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+          if (event.ctrlKey || event.altKey || event.metaKey) return
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            if (stateRef.current.confirmClose) dispatch({ type: 'cancelClose' })
+            else requestCloseRef.current()
+            return
+          }
+          if (event.key !== 'Tab') return
+          const root = stateRef.current.confirmClose && confirmCardRef.current !== null ? confirmCardRef.current : dialog
+          if (root === null) return
+          const focusable = Array.from(root.querySelectorAll(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])',
+          )).filter(element => element.offsetParent !== null)
+          if (focusable.length === 0) {
+            event.preventDefault()
+            root.focus()
+            return
+          }
+          const first = focusable[0]
+          const last = focusable[focusable.length - 1]
+          const current = document.activeElement
+          if (!root.contains(current)) {
+            event.preventDefault()
+            first.focus()
+          } else if (event.shiftKey && (current === first || current === root)) {
+            event.preventDefault()
+            last.focus()
+          } else if (!event.shiftKey && (current === last || current === root)) {
+            event.preventDefault()
+            first.focus()
+          }
+        }
+        window.addEventListener('keydown', onKey)
+        return () => {
+          window.removeEventListener('keydown', onKey)
+          if (exportTimerRef.current !== undefined) clearTimeout(exportTimerRef.current)
+          popModalLayer(layer)
+          if (previouslyFocused !== null && typeof previouslyFocused.focus === 'function' && previouslyFocused.isConnected) {
+            try {
+              previouslyFocused.focus({ preventScroll: true })
+            } catch {
+              previouslyFocused.focus()
+            }
+          }
+        }
+      }, [])
+
+      React.useEffect(() => {
+        if (state.confirmClose && keepEditingRef.current !== null) keepEditingRef.current.focus({ preventScroll: true })
+      }, [state.confirmClose])
+
+      React.useEffect(() => {
+        if (!online) dispatch({ type: 'failed', reason: 'offline' })
+      }, [online])
+
+      React.useEffect(() => {
+        if (!state.dirty || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined
+        const warn = event => {
+          event.preventDefault()
+          event.returnValue = ''
+        }
+        window.addEventListener('beforeunload', warn)
+        return () => window.removeEventListener('beforeunload', warn)
+      }, [state.dirty])
+
+      // One protocol session per `generation`. A retry creates a fresh frame
+      // and fresh timers; an old frame's late messages cannot affect the new one.
+      React.useEffect(() => {
+        const frame = frameRef.current
+        if (frame === null) return undefined
+        let disposed = false
+        let settled = false
+        let ready = false
+        let initSent = false
+        const clearLoadTimers = () => {
+          clearTimeout(slowTimer)
+          clearTimeout(readyTimer)
+        }
+        const fail = reason => {
+          if (disposed || settled) return
+          settled = true
+          clearLoadTimers()
+          pendingExportRef.current = false
+          if (exportTimerRef.current !== undefined) {
+            clearTimeout(exportTimerRef.current)
+            exportTimerRef.current = undefined
+          }
+          dispatch({ type: 'failed', reason })
+        }
+        const slowTimer = setTimeout(() => { if (!disposed && !settled) dispatch({ type: 'slow' }) }, slowAfterMs)
+        const readyTimer = setTimeout(() => fail('timeout'), readyTimeoutMs)
+        const post = message => {
+          try {
+            frame.contentWindow.postMessage(JSON.stringify(message), EMBED_ORIGIN)
+            return true
+          } catch {
+            return false
+          }
+        }
+        const onMessage = event => {
+          if (disposed) return
+          const message = embedEventOf(event, frame.contentWindow)
+          if (message === null) return
+          if (typeof message.error === 'string' && message.error !== '') {
+            if (!ready) fail('editor')
+            else if (pendingExportRef.current) {
+              pendingExportRef.current = false
+              if (exportTimerRef.current !== undefined) {
+                clearTimeout(exportTimerRef.current)
+                exportTimerRef.current = undefined
+              }
+              dirtyRef.current = true
+              dispatch({ type: 'exportFailed' })
+            }
+            return
+          }
+          if (message.event === 'init') {
+            if (initSent || settled) return
+            initSent = true
+            let load
+            try {
+              load = embedLoadAction(payloadRef.current, titleRef.current, editorDarkAppearance())
+            } catch {
+              fail('editor')
+              return
+            }
+            if (!post(load)) fail('editor')
+            return
+          }
+          if (message.event === 'load') {
+            if (settled) return
+            settled = true
+            ready = true
+            clearLoadTimers()
+            dispatch({ type: 'ready' })
+            return
+          }
+          if (!ready) return
+          if (message.event === 'autosave' && typeof message.xml === 'string') {
+            revisionRef.current += 1
+            dirtyRef.current = true
+            dispatch({ type: 'dirty' })
+            return
+          }
+          if (message.event === 'export' && pendingExportRef.current) {
+            if (typeof message.xml !== 'string' || message.xml === '') {
+              pendingExportRef.current = false
+              if (exportTimerRef.current !== undefined) clearTimeout(exportTimerRef.current)
+              dirtyRef.current = true
+              dispatch({ type: 'exportFailed' })
+              return
+            }
+            pendingExportRef.current = false
+            if (exportTimerRef.current !== undefined) clearTimeout(exportTimerRef.current)
+            exportTimerRef.current = undefined
+            downloadXmlFile('diagram-edited.drawio', message.xml)
+            dirtyRef.current = revisionRef.current !== exportRequestRevisionRef.current
+            dispatch({ type: 'exported' })
+            return
+          }
+          if (message.event === 'save' && typeof message.xml === 'string') {
+            pendingExportRef.current = false
+            if (exportTimerRef.current !== undefined) {
+              clearTimeout(exportTimerRef.current)
+              exportTimerRef.current = undefined
+            }
+            downloadXmlFile('diagram-edited.drawio', message.xml)
+            dirtyRef.current = false
+            revisionRef.current = stateRef.current.revision
+            dispatch({ type: 'savedSnapshot' })
+            if (message.exit === true) onCloseRef.current()
+            return
+          }
+          if (message.event === 'exit') requestCloseRef.current()
+        }
+        window.addEventListener('message', onMessage)
+        return () => {
+          disposed = true
+          clearLoadTimers()
+          window.removeEventListener('message', onMessage)
+        }
+      }, [generation])
+
+      const handleRetry = () => {
+        pendingExportRef.current = false
+        if (exportTimerRef.current !== undefined) {
+          clearTimeout(exportTimerRef.current)
+          exportTimerRef.current = undefined
+        }
+        revisionRef.current = 0
+        dirtyRef.current = false
+        exportRequestRevisionRef.current = 0
+        dispatch({ type: 'retry', online: isOnlineNow() })
+        setGeneration(value => value + 1)
+      }
+
+      const handleExport = () => {
+        const frame = frameRef.current
+        if (frame === null || frame.contentWindow === null || pendingExportRef.current) return
+        if (stateRef.current.phase !== 'ready' || stateRef.current.status === 'exporting') return
+        pendingExportRef.current = true
+        exportRequestRevisionRef.current = revisionRef.current
+        dispatch({ type: 'exportStart' })
+        if (exportTimerRef.current !== undefined) clearTimeout(exportTimerRef.current)
+        exportTimerRef.current = setTimeout(() => {
+          if (!pendingExportRef.current) return
+          pendingExportRef.current = false
+          exportTimerRef.current = undefined
+          dirtyRef.current = true
+          dispatch({ type: 'exportFailed' })
+        }, exportTimeoutMs)
+        try {
+          frame.contentWindow.postMessage(JSON.stringify({ action: 'export', format: 'xml' }), EMBED_ORIGIN)
+        } catch {
+          pendingExportRef.current = false
+          clearTimeout(exportTimerRef.current)
+          exportTimerRef.current = undefined
+          dirtyRef.current = true
+          dispatch({ type: 'exportFailed' })
+        }
+      }
+
+      const keepEditing = () => {
+        dispatch({ type: 'cancelClose' })
+        const frame = frameRef.current
+        if (frame !== null && typeof frame.focus === 'function') frame.focus()
+      }
+
+      let failureTitle = labels.editorFailedTitle()
+      let failureBody = labels.editorFailedBody()
+      if (state.failure === 'offline') {
+        failureTitle = labels.editorOfflineTitle()
+        failureBody = labels.editorOfflineBody()
+      } else if (state.failure === 'timeout') {
+        failureTitle = labels.editorTimeoutTitle()
+        failureBody = labels.editorTimeoutBody()
+      }
+
+      let statusText
+      let dotColor = 'var(--dsw-alias-border-l2)'
+      let busy = false
+      if (state.phase === 'loading') {
+        statusText = state.slow ? labels.editorSlow() : labels.editorLoading()
+        dotColor = 'var(--dsw-alias-brand-primary)'
+        busy = true
+      } else if (state.phase === 'failed') {
+        statusText = labels.editorServiceNote()
+        dotColor = 'var(--dsw-alias-state-error-primary)'
+      } else if (state.status === 'exporting') {
+        statusText = labels.editorExporting()
+        dotColor = 'var(--dsw-alias-brand-primary)'
+        busy = true
+      } else if (state.status === 'exportError') {
+        statusText = labels.editorExportFailed()
+        dotColor = 'var(--dsw-alias-state-error-primary)'
+      } else if (state.dirty) {
+        statusText = labels.editorDirty()
+        dotColor = 'var(--dsw-alias-brand-primary)'
+      } else if (state.status === 'exported') {
+        statusText = labels.editorExported()
+        dotColor = 'var(--dsw-alias-state-success-primary)'
+      } else {
+        statusText = labels.editorReady()
+        dotColor = 'var(--dsw-alias-state-success-primary)'
+      }
+      if (state.phase === 'ready' && payload.kind === 'descriptor') {
+        statusText += ' ' + labels.editorDescriptorNote()
+      }
+      const downloadDisabled = state.phase !== 'ready' || state.status === 'exporting'
+      const downloadLabel = state.status === 'exported' && !state.dirty ? labels.editorDownloadAgain() : labels.editorDownload()
+
+      return h(
+        'div',
+        { style: editorStyles.scrim },
+        h('div', { style: barStyles.mask, 'aria-hidden': true }),
+        h(
+          'div',
+          {
+            ref: dialogRef,
+            style: editorStyles.modal,
+            role: 'dialog',
+            'aria-modal': 'true',
+            'aria-labelledby': titleId,
+            'aria-describedby': statusId,
+            tabIndex: -1,
+          },
+          h(
+            'div',
+            { style: editorStyles.head },
+            h(
+              'div',
+              { style: editorStyles.titleWrap },
+              h('h2', { id: titleId, style: barStyles.modalTitle }, labels.editorHeading(title)),
+              h(
+                'div',
+                { style: editorStyles.provider },
+                h('span', { style: editorStyles.providerDot, 'aria-hidden': true }),
+                h('span', null, labels.editorProvider()),
+              ),
+            ),
+            h(ToolButton, {
+              plain: true,
+              label: labels.close(),
+              buttonRef: closeButtonRef,
+              onClick: () => requestCloseRef.current(),
+            }, h(CloseIcon, {})),
+          ),
+          h(
+            'div',
+            { style: editorStyles.body },
+            (state.phase === 'loading' || state.phase === 'ready') && online !== false
+              ? h('iframe', {
+                  key: 'drawio-embed-' + generation,
+                  ref: frameRef,
+                  src: EMBED_URL,
+                  title: labels.editorFrame(),
+                  sandbox: 'allow-scripts allow-same-origin allow-modals',
+                  allow: 'clipboard-write',
+                  referrerPolicy: 'no-referrer',
+                  style: editorStyles.frame,
+                })
+              : null,
+            state.phase === 'loading'
+              ? h(
+                  'div',
+                  { style: editorStyles.layer },
+                  h(LoadingState, { text: state.slow ? labels.editorSlow() : labels.editorLoading(), style: { flex: 'none', minHeight: 120 } }),
+                  h('p', { style: editorStyles.layerText }, labels.editorLoadingHint()),
+                )
+              : null,
+            state.phase === 'failed'
+              ? h(
+                  'div',
+                  { style: editorStyles.layer, role: 'alert', 'aria-live': 'assertive' },
+                  h('span', { style: editorStyles.alertBadge, 'aria-hidden': true }, h(SvgIcon, { size: 22 }, h('path', { d: 'M11 2.5 L20 18.5 H2 Z' }), h('path', { d: 'M11 8 V12.5' }), h('path', { d: 'M11 15.3 V15.5' }))),
+                  h('h3', { style: editorStyles.alertTitle }, failureTitle),
+                  h('p', { style: editorStyles.alertBody }, failureBody),
+                  h(
+                    'div',
+                    { style: editorStyles.alertActions },
+                    h(ToolButton, { label: labels.retry(), onClick: handleRetry, style: editorStyles.primaryButton }, labels.retry()),
+                    typeof editorUrl === 'string' && editorUrl !== ''
+                      ? h('a', { href: editorUrl, target: '_blank', rel: 'noopener noreferrer', style: editorStyles.linkAction }, labels.editorOpenTab())
+                      : null,
+                    h(ToolButton, { label: labels.editorContinueLocal(), onClick: () => onCloseRef.current(), style: editorStyles.secondaryButton }, labels.editorContinueLocal()),
+                  ),
+                )
+              : null,
+            state.confirmClose
+              ? h(
+                  'div',
+                  { style: editorStyles.confirmLayer },
+                  h(
+                    'div',
+                    {
+                      ref: confirmCardRef,
+                      style: editorStyles.confirmCard,
+                      role: 'alertdialog',
+                      'aria-modal': 'true',
+                      'aria-labelledby': confirmId,
+                      tabIndex: -1,
+                    },
+                    h('h3', { id: confirmId, style: editorStyles.confirmTitle }, labels.editorDiscardTitle()),
+                    h('p', { style: editorStyles.confirmBody }, labels.editorDiscardBody()),
+                    h(
+                      'div',
+                      { style: editorStyles.confirmActions },
+                      h(ToolButton, { label: labels.editorKeepEditing(), buttonRef: keepEditingRef, onClick: keepEditing, style: editorStyles.primaryButton }, labels.editorKeepEditing()),
+                      h(ToolButton, { label: labels.editorDiscard(), onClick: () => onCloseRef.current(), style: editorStyles.discardButton }, labels.editorDiscard()),
+                    ),
+                  ),
+                )
+              : null,
+          ),
+          h(
+            'div',
+            { style: editorStyles.footer },
+            h(
+              'div',
+              { id: statusId, style: editorStyles.status, role: 'status', 'aria-live': 'polite', 'aria-busy': busy ? 'true' : 'false' },
+              h('span', { style: { ...editorStyles.dot, background: dotColor }, 'aria-hidden': true }),
+              h('span', null, statusText),
+            ),
+            state.phase === 'ready'
+              ? h(
+                  'div',
+                  { style: editorStyles.actions },
+                  h(
+                    ToolButton,
+                    { label: downloadLabel, onClick: handleExport, disabled: downloadDisabled, style: editorStyles.primaryButton },
+                    h(DownloadIcon, {}),
+                    h('span', null, downloadLabel),
+                  ),
+                )
+              : null,
+          ),
+        ),
+      )
     }
 
     function DiagramPanel({ diagram, index, total, labels }) {
@@ -3804,7 +4822,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return {
+    const plugin = {
       inject: ['slots'],
       apply(ctx) {
         // The locale service can appear after this module applies, and a
@@ -3819,18 +4837,25 @@ window.__ModuleLoader__.load({
         // Session-confined workspace-files remote the Sidebar preview uses.
         // Inject it lazily so a composition without the remote still loads the
         // URL-based panels instead of refusing this Client module.
-        ctx.inject(['remote', 'remote.workspaceFiles'], scope => {
-          const remote = scope.remote
+        const attachWorkspaceFiles = scope => {
+          const remote = scope.remote ?? (typeof scope.get === 'function' ? scope.get('remote') : undefined)
           const files = remote !== undefined && remote !== null ? remote.workspaceFiles : undefined
           if (files === undefined || typeof files.readBytes !== 'function') return
           scope.effect(() => {
-            const reader = (sessionId, path, signal) => files.readBytes(sessionId, path, {}, signal)
-            setWorkspaceFileReader(reader)
-            return () => {
-              if (workspaceFileReader === reader) setWorkspaceFileReader(null)
-            }
+            // DSH 0.4 takes WorkspaceLocation { path, hostId? } and insists on
+            // an absolute path; DSH 0.3 took the path string. The adapter keeps
+            // both hosts working, including during a rolling upgrade.
+            const reader = (sessionId, location, signal) =>
+              readWorkspaceBytesCompat(files, sessionId, location, {}, signal)
+            return setWorkspaceFileReader(reader)
           }, 'drawio: workspace diagram files')
-        })
+        }
+        // DSH 0.4 names associated services with a colon. The installed 0.3
+        // runtime only knows the legacy dotted key, so register through both
+        // and let the reader Set collapse to one idempotent source while both
+        // aliases exist in a compatibility build.
+        ctx.inject(['remote', 'remote:workspaceFiles'], attachWorkspaceFiles)
+        ctx.inject(['remote', 'remote.workspaceFiles'], attachWorkspaceFiles)
         let dictionary
         const translate = () => {
           if (dictionary === undefined) {
@@ -3921,5 +4946,37 @@ window.__ModuleLoader__.load({
         })
       },
     }
+    // Non-enumerable test seam for the pure protocol/state helpers and the
+    // dialog component. It is not part of the DSH plugin surface.
+    Object.defineProperty(plugin, '__drawioInternals', {
+      enumerable: false,
+      value: {
+        EMBED_ORIGIN,
+        EMBED_URL,
+        EMBED_SLOW_AFTER_MS,
+        EMBED_READY_TIMEOUT_MS,
+        EMBED_EXPORT_TIMEOUT_MS,
+        embedLoadAction,
+        embedEventOf,
+        canOfferOnlineEditor,
+        colorLuminance,
+        editorDarkAppearance,
+        embedInitialState,
+        embedEditorReducer,
+        readWorkspaceBytesCompat,
+        workspaceReaderReady,
+        readWorkspaceDiagram,
+        xmlOfEditorUrl,
+        pagesOfXml,
+        diagramSvgOf,
+        labelsFor,
+        previewLabels,
+        OnlineEditorDialog,
+        DiagramView,
+        CsvFallback,
+        ZoomSurface,
+      },
+    })
+    return plugin
   },
 })

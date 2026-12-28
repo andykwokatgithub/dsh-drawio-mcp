@@ -1,5 +1,83 @@
 # Changelog
 
+## 0.6.0 — 2026-12-28
+
+### Added
+
+- **On-demand official online editor without Desktop.** Local preview toolbars
+  and the simplified CSV header now offer **Edit online** when the Host reports
+  no Desktop CLI and the links use the default official `app.diagrams.net` base.
+  The action opens a large DSH-styled dialog that loads the official
+  `embed.diagrams.net` editor only after the click. Documents load as full XML;
+  Mermaid and CSV load through `descriptor` records. **Download edited copy**
+  sends `{action: 'export', format: 'xml'}` and saves `diagram-edited.drawio`;
+  existing files and previews are never written back or silently changed.
+- **Explicit, recoverable editor states.** The dialog shows an accessible loading
+  layer over the still-mounted local preview, a softer "slow network" note after
+  about eight seconds, and a timeout error only after 45 seconds without the
+  `init → load` handshake. Offline never mounts the iframe. Editor errors stop
+  the load with a visible explanation and **Retry**, **Open web app in new tab**
+  and **Back to local preview** actions. Failed downloads keep the editor and
+  edits mounted so they remain retryable.
+- **Dirty-edit protection.** Autosave snapshots track a revision so edits made
+  while an export is in flight are not marked saved. Closing with undownloaded
+  edits or an export in progress asks first; Escape cancels the confirmation,
+  focus starts on **Keep editing**, and dirty state also registers `beforeunload`.
+  The embedded editor follows DSH's light/dark background token, falling back to
+  `prefers-color-scheme`.
+- **Offline React/editor tests and dev tooling.** `scripts/test-editor.mjs` uses
+  React 19, jsdom and semver to exercise the protocol, state machine, real dialog
+  interactions and version range in `npm test` and CI. Root devDependencies add
+  `react`, `react-dom`, `jsdom` and `semver`; published runtime dependencies are
+  unchanged.
+
+### Changed
+
+- **Safer remote embedding.** The iframe is fixed to the official
+  `embed.diagrams.net` origin with `sandbox="allow-scripts allow-same-origin
+  allow-modals"`, `allow="clipboard-write"` and `referrerPolicy="no-referrer"`.
+  Messages are posted only with the exact target origin and accepted only when
+  `event.origin` and `event.source` both match that frame. Built-in save/exit
+  buttons and new windows are disabled in favour of DSH's own status line and
+  download action. `app.diagrams.net/#R` stays a user-clicked new-tab escape hatch
+  and is never used as an iframe; no public embed is offered for a custom base URL.
+- **No silent external-viewer fallback on failure.** If both Desktop and the
+  bundled local renderer fail, the preview now shows a clear error with Retry,
+  online-edit (when available) and new-tab actions. `viewer.diagrams.net` remains
+  only for the legacy unknown-`#create` compatibility path. The unused
+  `PreviewFallback` component is removed.
+- Bilingual READMEs, `SECURITY.md`, `CONTRIBUTING.md`, locale descriptions and
+  CI now describe and test the fallback states, the third-party data flow and the
+  download-copy save semantics.
+
+### Compatibility
+
+- **DSH 0.4.0-rc.1.** `engines.dsh` gains `>=0.4.0-rc.1 <0.5.0` while retaining
+  the existing 0.3 ranges. The workspace-files reader uses the 0.4
+  `WorkspaceLocation` shape `(sessionId, { path, hostId? }, options, signal)`
+  first and falls back to the 0.3 string-path call only when the newer call
+  returned no data. The client registers `remote:workspaceFiles` (0.4 colon key)
+  as well as the legacy `remote.workspaceFiles` dotted alias, deduplicating the
+  reader and releasing it cleanly. Unaffected Host routes, MCP config fields,
+  client slots, document-preview contract and the 20 used theme tokens were
+  checked against the 0.4.0-rc.1 packages.
+- Version bumped to 0.6.0. The package was installed and booted in an isolated
+  DSH 0.4.0-rc.1 web profile; its Host routes and Web UI started cleanly. The
+  upgrade also exposed the `/drawio/open-file` scope regression fixed below.
+
+### Fixed
+
+- **Sidebar "Open in desktop" failed on DSH 0.4.0-rc.1.** The Host's
+  `/drawio/open-file` route still passed `scope.workspaceRoot` to
+  `resolveAddress`, but 0.4 removed that property in favour of
+  `scope.roots: [{ host, rootDir }]`. The undefined root made `path.resolve`
+  throw `The "paths[0]" argument must be of type string. Received undefined`
+  before draw.io was launched. `localWorkspaceRoot()` now accepts a verified
+  local `rootDir` binding from 0.4 as well as the legacy 0.3 `workspaceRoot`;
+  remote-execution-host-only scopes and `?host=` addresses are refused with a
+  clear 422 instead of being treated as local paths. Runtime tests drive the
+  actual route with both scope shapes and assert the remote refusals.
+
 ## 0.5.3 — 2026-12-19
 
 ### Fixed

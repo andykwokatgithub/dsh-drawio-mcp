@@ -52,10 +52,27 @@ response-time guarantee.
   POSTs the diagram XML to this plugin's own Host routes (`/drawio/render`,
   `/drawio/open`), where the Desktop CLI processes it locally. Without Desktop,
   built-in previews are processed locally by the bundled viewer/Mermaid/CSV
-  table and do not load a remote viewer. Following an edit/export link, or the
-  last-resort external preview fallback for an unknown payload or a local render
-  failure, sends the fragment to `app.diagrams.net` or `viewer.diagrams.net`;
-  those sites can access the content.
+  table and do not load a remote editor or viewer. On-demand **Edit online** is
+  the third-party path: only after that click does the Client mount an iframe for
+  `https://embed.diagrams.net/` and exchange the diagram through `postMessage`.
+  The iframe is restricted by
+  `sandbox="allow-scripts allow-same-origin allow-modals"`, delegated only
+  `clipboard-write`, loaded with no referrer, and its URL turns off built-in
+  save/exit buttons and new windows. Messages are sent only to that exact origin
+  and accepted only from that origin and the iframe's own `source`; a malformed
+  or foreign message is ignored. The vendor describes embed data as client-side,
+  but remote editor code can access diagrams handed to it and makes its own
+  network requests. Only a user click can start this path; a custom `baseUrl`
+  does not automatically use the public embed origin. Following **Open in web
+  app** sends the fragment to `app.diagrams.net` in a new tab. Only the legacy
+  unknown-`#create` compatibility path may load `viewer.diagrams.net`.
+- **Online edits are not written back automatically.** The dialog sends an
+  `export` action, receives `export.xml` from the validated iframe, and creates a
+  browser download named `diagram-edited.drawio`. It does not POST edits to a
+  Host route, modify the source file or the Sidebar bytes, or persist them to the
+  workspace. Dirty edits prompt before discard and install a `beforeunload`
+  warning. Users who need persistence must save the downloaded file or ask the
+  agent to write explicitly through the file tools described above.
 - The bundled viewer and Mermaid scripts are served from `runtime/assets`; their
   versions and hashes are pinned. The ELK bundle, shape index and icon service
   are still fetched at use time. Their URLs are configurable
@@ -70,6 +87,8 @@ response-time guarantee.
 ## Dependencies
 
 The package declares no npm runtime dependencies outside the vendored
-`runtime/` tree. The single root devDependency (`js-yaml`) is used only by
-`scripts/validate.mjs` during tests and packaging, and is installed from the
-lockfile; the published tarball needs nothing beyond the vendored runtime.
+`runtime/` tree. Root devDependencies are installed only for validation,
+packaging and tests from the lockfile: `js-yaml` for the patch check, `semver`
+for the declared DSH compatibility range, and `react`, `react-dom` and `jsdom`
+for the offline editor component tests. The published runtime tarball needs
+nothing beyond the vendored runtime.

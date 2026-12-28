@@ -232,7 +232,52 @@ export function parseFileAddress(address)
     sessionId,
     path: pathPart,
     absolute: pathPart.startsWith("/") || /^[A-Za-z]:[\\/]/.test(pathPart),
+    hostId: url.searchParams.get("host") ?? undefined,
   };
+}
+
+/**
+ * The local filesystem root authorized for a Session's workspace file scope.
+ *
+ * DSH 0.3 returned `{ workspaceRoot }`. DSH 0.4 returns
+ * `{ sessionId, roots: [{ host, rootDir }] }`, where `host` is either
+ * `{ kind: "local" }` or an execution host. draw.io Desktop is a local GUI
+ * application, so a scope containing only a remote execution host has no local
+ * root to open and returns undefined.
+ *
+ * @param {{workspaceRoot?: string, roots?: Array<{host?: {kind?: string}, rootDir?: string}>}|null|undefined} scope
+ * @returns {string|undefined}
+ */
+export function localWorkspaceRoot(scope)
+{
+  if (scope === null || typeof scope !== "object")
+  {
+    return undefined;
+  }
+
+  // DSH 0.3 shape, kept for the supported older hosts.
+  if (typeof scope.workspaceRoot === "string" && scope.workspaceRoot !== "")
+  {
+    return scope.workspaceRoot;
+  }
+
+  // DSH 0.4 shape. A Session normally has one root binding; take the verified
+  // local binding only, never a remote host's directory as a local path.
+  if (Array.isArray(scope.roots))
+  {
+    const local = scope.roots.find(binding =>
+      binding !== null && typeof binding === "object" &&
+      binding.host !== null && typeof binding.host === "object" &&
+      binding.host.kind === "local" &&
+      typeof binding.rootDir === "string" && binding.rootDir !== "");
+
+    if (local !== undefined)
+    {
+      return local.rootDir;
+    }
+  }
+
+  return undefined;
 }
 
 /**
