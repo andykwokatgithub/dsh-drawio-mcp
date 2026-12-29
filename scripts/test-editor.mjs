@@ -48,7 +48,7 @@ const labels = api.labelsFor(undefined)
 
 // --------------------------------------------------------- manifest contract
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-assert.equal(manifest.version, '0.6.1')
+assert.equal(manifest.version, '0.6.2')
 for (const version of ['0.3.0-rc.2', '0.3.0-rc.5', '0.3.0', '0.4.0-rc.1', '0.4.0', '0.4.9']) {
   assert.equal(semver.satisfies(version, manifest.engines.dsh), true, 'engines.dsh accepts ' + version)
 }
