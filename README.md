@@ -15,10 +15,17 @@ preview for saved `.drawio` files. The agent draws with twelve `mcp__drawio__*`
 tools; you look at the result without leaving the chat, and no browser tab opens
 unless you ask.
 
+![DSH Desktop showing a draw.io service architecture diagram rendered in the conversation and in the sidebar preview for the saved .drawio file](docs/screenshot.png)
+
+*Real DSH Desktop screenshot: a draw.io service-architecture diagram rendered in
+the conversation (left) and in the sidebar preview for the saved `.drawio` file
+(right).*
+
 **Contents** · [What you get](#what-you-get) · [Install](#install) ·
 [Quick start](#quick-start) · [Requirements](#requirements) ·
 [Configuration](#configuration) · [Documentation](#documentation) ·
-[Contributing](#contributing) · [Security](#security) · [License](#license)
+[Contributing](#contributing) · [Community listings](#community-listings) ·
+[Security](#security) · [License](#license)
 
 ## What you get
 
@@ -129,6 +136,10 @@ Issues and pull requests are welcome at
 [github.com/andykwokatgithub/dsh-drawio-mcp](https://github.com/andykwokatgithub/dsh-drawio-mcp).
 Development setup, tests, CI rules, repository layout, scripts, the vendored patch
 and the release process are documented in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Community listings
+
+This project authorizes [DSH Plugin](https://dsh-plugin.org/) to list this repository and display its plugin information.
 
 ## Security
 

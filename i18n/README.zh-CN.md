@@ -14,9 +14,13 @@
 通过 `mcp__drawio__*` 下的十二个工具画图；你不用离开对话就能看图，除非主动点按钮，
 不会打开浏览器标签页。
 
+![在 DSH Desktop 对话中渲染的 draw.io 服务架构图，以及右侧栏对已保存 .drawio 文件的预览](../docs/screenshot.png)
+
+*DSH Desktop 实机截图：同一张服务架构图渲染在左侧对话中，右侧栏显示已保存 `.drawio` 文件的预览。*
+
 **目录** · [你将获得什么](#你将获得什么) · [安装](#安装) · [快速上手](#快速上手) ·
 [环境要求](#环境要求) · [配置](#配置) · [文档](#文档) · [参与贡献](#参与贡献) ·
-[安全说明](#安全说明) · [许可证](#许可证)
+[社区收录](#社区收录) · [安全说明](#安全说明) · [许可证](#许可证)
 
 ## 你将获得什么
 
@@ -114,6 +118,10 @@ agent 会调用 `mcp__drawio__open_drawio_xml`，结果会以工具行的卡片�
 欢迎在 [github.com/andykwokatgithub/dsh-drawio-mcp](https://github.com/andykwokatgithub/dsh-drawio-mcp)
 提 issue 和 PR。开发环境、测试、CI 规则、仓库结构、脚本、仓库内补丁和发版流程记录在
 [`CONTRIBUTING.md`](../CONTRIBUTING.md)（英文）中。
+
+## 社区收录
+
+本项目作者授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库并展示插件信息。
 
 ## 安全说明
 

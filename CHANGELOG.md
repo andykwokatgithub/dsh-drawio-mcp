@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **README listing assets.** Added a real DSH Desktop screenshot to the English
+  and Simplified Chinese READMEs, plus the DSH Plugin (dsh-plugin.org) listing
+  authorization statement. No runtime changes.
+
 ## 0.6.2 — 2026-12-29
 
 ### Fixed
