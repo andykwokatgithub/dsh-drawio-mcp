@@ -5,8 +5,9 @@
 ### Changed
 
 - **README listing assets.** Added a real DSH Desktop screenshot to the English
-  and Simplified Chinese READMEs, plus the DSH Plugin (dsh-plugin.org) listing
-  authorization statement. No runtime changes.
+  and Simplified Chinese READMEs, the DSH Plugin (dsh-plugin.org) listing
+  authorization statement, and a `screenshots.json` entry so storefronts can pick
+  the same screenshot. No runtime changes.
 
 ## 0.6.2 — 2026-12-29
 
