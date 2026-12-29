@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A shorter README, with details moved into focused guides.** The English and
+  Simplified Chinese READMEs now cover the overview, install, quick start,
+  minimal configuration and a documentation map. The tool reference, full
+  requirements, configuration and troubleshooting moved to `docs/USAGE.md` /
+  `docs/USAGE.zh.md`; rendering, online-editor and turn-panel details moved to
+  `docs/INTERNALS.md` / `docs/INTERNALS.zh.md`; the security model moved to
+  `docs/SECURITY-MODEL.md` / `docs/SECURITY-MODEL.zh.md`. Repository layout,
+  scripts, the vendored patch and releasing moved to `CONTRIBUTING.md`, and CI
+  now checks that the new guides are included in the npm tarball.
+
 ## 0.6.1 — 2026-12-28
 
 ### Fixed

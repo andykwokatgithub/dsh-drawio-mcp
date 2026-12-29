@@ -75,6 +75,8 @@ jobs:
               'i18n/README.zh-CN.md',
               'locale/zh.json', 'locale/en.json', 'runtime/package.json', 'runtime/package-lock.json',
               'docs/DETAIL.md', 'docs/DETAIL.zh.md', 'docs/preview.svg',
+              'docs/USAGE.md', 'docs/USAGE.zh.md', 'docs/INTERNALS.md', 'docs/INTERNALS.zh.md',
+              'docs/SECURITY-MODEL.md', 'docs/SECURITY-MODEL.zh.md',
               'runtime/assets/viewer-static.min.js', 'runtime/assets/mermaid.min.js',
               'runtime/assets/manifest.json', 'runtime/assets/LICENSE-DRAWIO.txt',
               'runtime/assets/LICENSE-MERMAID.txt',
