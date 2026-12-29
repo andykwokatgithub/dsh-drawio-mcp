@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Saved-diagram turn panels on DSH 0.4.** The turn-tail panel now passes the
+  diagram path as a `WorkspaceLocation` object to `workspaceFiles.readBytes`;
+  the workspace-files compatibility adapter also upgrades a bare string path
+  before the 0.4 call, while keeping the 0.3 string-path retry for older hosts.
+  A saved or presented `.drawio` file in a turn panel no longer shows "Could not
+  read this diagram file" on DSH 0.4. The tests cover the object contract, the
+  legacy fallback and the rendered panel.
+
 ### Changed
 
 - **A shorter README, with details moved into focused guides.** The English and

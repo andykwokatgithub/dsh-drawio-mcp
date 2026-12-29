@@ -87,7 +87,10 @@ window.__ModuleLoader__.load({
     function readWorkspaceDiagram(sessionId, location, signal) {
       const reader = workspaceFileReaders.values().next().value
       if (reader === undefined) return Promise.resolve(null)
-      return reader(sessionId, location, signal)
+      // DSH 0.4 takes a WorkspaceLocation object; a bare path string from an
+      // older caller is normalized once here, at the shared boundary.
+      const target = typeof location === 'string' ? { path: location } : location
+      return reader(sessionId, target, signal)
     }
 
     /**
@@ -98,20 +101,23 @@ window.__ModuleLoader__.load({
      * when the newer one did not return data, so both installed hosts work.
      */
     async function readWorkspaceBytesCompat(files, sessionId, location, options, signal) {
-      let first
-      let firstError
-      try {
-        first = await files.readBytes(sessionId, location, options, signal)
-        if (first !== null && first !== undefined && first.ok === true) return first
-      } catch (error) {
-        firstError = error
-      }
       const legacyPath = typeof location === 'string'
         ? location
         : location !== null && typeof location === 'object' && typeof location.path === 'string'
           ? location.path
           : null
-      if (legacyPath !== null && typeof location !== 'string') {
+      // DSH 0.4 requires a WorkspaceLocation object even when the caller only
+      // holds a path string (a saved diagram's path, for example).
+      const currentLocation = typeof location === 'string' ? { path: location } : location
+      let first
+      let firstError
+      try {
+        first = await files.readBytes(sessionId, currentLocation, options, signal)
+        if (first !== null && first !== undefined && first.ok === true) return first
+      } catch (error) {
+        firstError = error
+      }
+      if (legacyPath !== null) {
         try {
           const legacy = await files.readBytes(sessionId, legacyPath, options, signal)
           if (legacy !== null && legacy !== undefined && legacy.ok === true) return legacy
@@ -4098,7 +4104,7 @@ window.__ModuleLoader__.load({
             controller.abort()
           }
         }
-        void readWorkspaceDiagram(sessionId, path, controller.signal).then(result => {
+        void readWorkspaceDiagram(sessionId, { path }, controller.signal).then(result => {
           if (!active) return
           if (result === null || result === undefined || result.ok !== true) {
             setState({ phase: 'failed' })
@@ -4973,6 +4979,7 @@ window.__ModuleLoader__.load({
         previewLabels,
         OnlineEditorDialog,
         DiagramView,
+        SavedDiagramPanel,
         CsvFallback,
         ZoomSurface,
       },

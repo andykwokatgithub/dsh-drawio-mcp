@@ -213,10 +213,35 @@ console.log('editor protocol + reducer: URL, load actions, origin/source validat
   const originalError = new Error('transport closed')
   const throwsModern = { readBytes: async (_s, path) => { if (typeof path === 'string') throw new Error('legacy also failed'); throw originalError } }
   await assert.rejects(readWorkspaceBytesCompat(throwsModern, 's1', location, options, signal), error => error === originalError)
+  // A bare path string is upgraded to the 0.4 WorkspaceLocation on the first
+  // attempt, so the saved-diagram panel works against a modern Host.
+  const modernStringCalls = []
+  const modernFromString = {
+    readBytes: async (...args) => {
+      modernStringCalls.push(args)
+      if (typeof args[1] !== 'object' || args[1] === null || typeof args[1].path !== 'string') {
+        return { ok: false, error: { code: 'gateway/bad-request' } }
+      }
+      return { ok: true, value: { location: args[1] } }
+    },
+  }
+  const fromString = await readWorkspaceBytesCompat(modernFromString, 's1', 'C:\\work\\a.drawio', options, signal)
+  assert.equal(fromString.ok, true, 'a string path reaches a 0.4 Host as a WorkspaceLocation')
+  assert.deepEqual(fromString.value.location, { path: 'C:\\work\\a.drawio' })
+  assert.equal(modernStringCalls.length, 1, '0.4 needs no legacy retry for a string path')
+
+  // A legacy-only host rejects the object, then succeeds on the string retry.
   const stringCalls = []
-  const oldOnly = { readBytes: async (...args) => { stringCalls.push(args); return { ok: true, value: { path: args[1] } } } }
+  const oldOnly = {
+    readBytes: async (...args) => {
+      if (typeof args[1] !== 'string') throw new TypeError('path must be a string')
+      stringCalls.push(args)
+      return { ok: true, value: { path: args[1] } }
+    },
+  }
   assert.equal((await readWorkspaceBytesCompat(oldOnly, 's1', 'relative.drawio', {}, signal)).value.path, 'relative.drawio')
   assert.equal(stringCalls.length, 1)
+  assert.equal(stringCalls[0][1], 'relative.drawio')
 }
 
 // The Client registers through both associated-key spellings: old 0.3 only
@@ -256,6 +281,8 @@ function applyWithRows(accept) {
   assert.equal(workspaceReaderReady(), true)
   const oldResult = await readWorkspaceDiagram('s1', { path: 'C:\\work\\old.drawio' }, undefined)
   assert.equal(oldResult.value.args[1], 'C:\\work\\old.drawio', 'the legacy host receives a string on fallback')
+  const oldStringResult = await readWorkspaceDiagram('s1', 'C:\\work\\old-raw.drawio', undefined)
+  assert.equal(oldStringResult.value.args[1], 'C:\\work\\old-raw.drawio', 'a bare string still falls back to the legacy string contract')
   while (run.cleanups.length) run.cleanups.pop()()
   assert.equal(workspaceReaderReady(), false)
 
@@ -264,6 +291,8 @@ function applyWithRows(accept) {
   assert.equal(workspaceReaderReady(), true)
   const newResult = await readWorkspaceDiagram('s1', { path: '/work/new.drawio', hostId: 'h' }, undefined)
   assert.deepEqual(newResult.value.args[1], { path: '/work/new.drawio', hostId: 'h' })
+  const newStringResult = await readWorkspaceDiagram('s1', 'C:\\work\\new-raw.drawio', undefined)
+  assert.deepEqual(newStringResult.value.args[1], { path: 'C:\\work\\new-raw.drawio' }, 'a bare string is lifted into a 0.4 WorkspaceLocation')
   while (run.cleanups.length) run.cleanups.pop()()
   assert.equal(workspaceReaderReady(), false)
 
@@ -520,6 +549,54 @@ for (const [format, data] of [['mermaid', 'flowchart LR\n A --> B'], ['csv', 'St
   await view.unmount()
 }
 console.log('editor UI states: offline, slow, timeout, retry isolation, editor error, Mermaid/CSV descriptors ok')
+
+// Saved-diagram turn panel: a presenter's Windows path must reach DSH 0.4 as a
+// WorkspaceLocation object, then the panel renders the diagram instead of the
+// "cannot read" row the user saw when a bare string was sent.
+{
+  const run = applyWithRows(keys => keys.includes('remote:workspaceFiles') && !keys.includes('remote.workspaceFiles'))
+  const filePath = 'D:\\projects\\dsh-drawio-mcp\\diagrams\\功能验证样例.drawio'
+  const reads = []
+  run.rows.files.readBytes = async (_sessionId, location, options, signal) => {
+    reads.push({ location, options, signal })
+    if (location === null || typeof location !== 'object' || typeof location.path !== 'string') {
+      return { ok: false, error: { code: 'gateway/bad-request' } }
+    }
+    return {
+      ok: true,
+      value: {
+        absolutePath: location.path,
+        version: 'v1',
+        offset: 0,
+        data: new TextEncoder().encode(docXml),
+        eof: true,
+      },
+    }
+  }
+  plugin.apply(run.ctx)
+  const container = win.document.createElement('div')
+  win.document.body.appendChild(container)
+  const savedRoot = createRoot(container)
+  await act(async () => {
+    savedRoot.render(React.createElement(api.SavedDiagramPanel, {
+      path: filePath,
+      sessionId: 's1',
+      index: 0,
+      total: 1,
+      labels,
+    }))
+  })
+  await settle(10)
+  assert.equal(reads.length >= 1, true, 'the saved panel reads the diagram file')
+  assert.deepEqual(reads[0].location, { path: filePath }, 'a bare diagram path reaches DSH 0.4 as a WorkspaceLocation')
+  assert.ok(textOf(container).includes(labels.title()), 'the panel keeps its title')
+  assert.equal(textOf(container).includes(labels.fileFailed()), false, 'the read-failure row is gone')
+  assert.ok(textOf(container).includes(labels.subtitle()), 'the ready row shows the preview subtitle')
+  await act(async () => { savedRoot.unmount() })
+  container.remove()
+  while (run.cleanups.length) run.cleanups.pop()()
+}
+console.log('saved-diagram panel: presenter path reaches 0.4 as a WorkspaceLocation and renders ok')
 
 // Restore globals touched by the download stub.
 win.HTMLAnchorElement.prototype.click = originalAnchorClick
