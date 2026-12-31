@@ -724,6 +724,55 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Decode document bytes from either side of the DSH 0.4.1 binary contract:
+     * browsers now receive a Blob from document previews and unary Remote
+     * reads, while older clients supplied a Uint8Array (or a string). Returns
+     * null when the value carries no decodable document bytes.
+     */
+    async function decodeDocumentData(data) {
+      try {
+        if (typeof data === 'string') return data
+        if (data === null || data === undefined) return null
+        if (typeof data.arrayBuffer === 'function' && typeof data.size === 'number') {
+          return new TextDecoder().decode(new Uint8Array(await data.arrayBuffer()))
+        }
+        if (ArrayBuffer.isView(data)) return new TextDecoder().decode(data)
+        if (data instanceof ArrayBuffer || Object.prototype.toString.call(data) === '[object ArrayBuffer]') {
+          return new TextDecoder().decode(new Uint8Array(data))
+        }
+        return null
+      } catch {
+        return null
+      }
+    }
+
+    /**
+     * Draw.io XML behind a document preview's content. A Blob read is async, so
+     * keep its result tied to the exact `content.data` it came from: the owner
+     * may replace the content or unmount the panel while the read is pending.
+     */
+    function useDocumentContentXml(content) {
+      const data = content !== undefined && content !== null && content.kind === 'bytes'
+        ? content.data
+        : null
+      const [decoded, setDecoded] = React.useState({ data: null, xml: undefined })
+      React.useEffect(() => {
+        if (data === null || data === undefined) return undefined
+        let active = true
+        setDecoded({ data, xml: undefined })
+        void decodeDocumentData(data).then(text => {
+          if (!active) return
+          setDecoded({ data, xml: text === null ? null : diagramXmlOf(text) })
+        }, () => {
+          if (active) setDecoded({ data, xml: null })
+        })
+        return () => { active = false }
+      }, [data])
+      if (data === null || data === undefined) return undefined
+      return decoded.data === data ? decoded.xml : undefined
+    }
+
+    /**
      * The file name a resource address ends with, decoded the way it was built;
      * the body otherwise knows the document only by its bytes.
      */
@@ -4104,16 +4153,15 @@ window.__ModuleLoader__.load({
             controller.abort()
           }
         }
-        void readWorkspaceDiagram(sessionId, { path }, controller.signal).then(result => {
+        void readWorkspaceDiagram(sessionId, { path }, controller.signal).then(async result => {
           if (!active) return
           if (result === null || result === undefined || result.ok !== true) {
             setState({ phase: 'failed' })
             return
           }
           const bytes = result.value !== undefined && result.value !== null ? result.value.data : null
-          const text = bytes instanceof Uint8Array
-            ? new TextDecoder().decode(bytes)
-            : typeof bytes === 'string' ? bytes : null
+          const text = await decodeDocumentData(bytes)
+          if (!active) return
           const xml = text === null ? null : diagramXmlOf(text)
           if (xml === null) {
             setState({ phase: 'failed' })
@@ -4205,12 +4253,10 @@ window.__ModuleLoader__.load({
     function DrawioDocument(props) {
       const labels = previewLabels(props && props.t)
       const content = props && props.content
-      // `undefined` until the owner delivers bytes, `null` when they hold no
-      // draw.io document (a renamed file, an empty file, a dropped write).
-      const xml = React.useMemo(() => {
-        if (content === undefined || content === null || content.kind !== 'bytes') return undefined
-        return diagramXmlOf(new TextDecoder().decode(content.data))
-      }, [content])
+      // `undefined` until the owner delivers bytes or while a Blob is read,
+      // `null` when they hold no draw.io document (a renamed file, an empty
+      // file, a dropped write).
+      const xml = useDocumentContentXml(content)
       const [built, setBuilt] = React.useState(undefined)
       const status = useDesktopStatus()
 
@@ -4783,10 +4829,7 @@ window.__ModuleLoader__.load({
     function DrawioOpen(props) {
       const labels = previewLabels(props && props.t)
       const content = props && props.content
-      const xml = React.useMemo(() => {
-        if (content === undefined || content === null || content.kind !== 'bytes') return undefined
-        return diagramXmlOf(new TextDecoder().decode(content.data))
-      }, [content])
+      const xml = useDocumentContentXml(content)
       const [editor, setEditor] = React.useState(undefined)
       // The keyed toolbar slot hands over the file's bytes only; the file's
       // address is its tab's own content id, the address the Host resolves and
@@ -4959,6 +5002,7 @@ window.__ModuleLoader__.load({
       value: {
         EMBED_ORIGIN,
         EMBED_URL,
+        decodeDocumentData,
         EMBED_SLOW_AFTER_MS,
         EMBED_READY_TIMEOUT_MS,
         EMBED_EXPORT_TIMEOUT_MS,
@@ -4979,6 +5023,8 @@ window.__ModuleLoader__.load({
         previewLabels,
         OnlineEditorDialog,
         DiagramView,
+        DrawioDocument,
+        DrawioOpen,
         SavedDiagramPanel,
         CsvFallback,
         ZoomSurface,

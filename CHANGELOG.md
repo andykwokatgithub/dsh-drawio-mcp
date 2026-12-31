@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.6.3 — 2026-12-31
+
+### Fixed
+
+- **Sidebar previews on DSH 0.4.1.** DSH 0.4.1 delivers browser-side document
+  preview content (`content.data`) and `workspaceFiles.readBytes` results as a
+  `Blob` instead of a `Uint8Array`. The Sidebar preview body and toolbar action
+  now await the Blob read and ignore stale results after content replacement or
+  unmount, instead of throwing during render and retiring the renderer. The
+  saved-diagram turn panel accepts both forms, and legacy `Uint8Array` and
+  string hosts keep working. Regression tests cover `Blob` and legacy bytes for
+  all three paths, and the manifest contract test now checks
+  `0.4.1-alpha.1` with the same prerelease-inclusive SemVer matching DSH uses.
 
 ### Changed
 

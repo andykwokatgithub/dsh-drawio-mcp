@@ -28,6 +28,8 @@ for (const [name, value] of Object.entries({
   MessageEvent: win.MessageEvent,
   KeyboardEvent: win.KeyboardEvent,
   MutationObserver: win.MutationObserver,
+  DOMParser: win.DOMParser,
+  XMLSerializer: win.XMLSerializer,
   getComputedStyle: win.getComputedStyle.bind(win),
   requestAnimationFrame: win.requestAnimationFrame.bind(win),
   cancelAnimationFrame: win.cancelAnimationFrame.bind(win),
@@ -45,13 +47,15 @@ const api = plugin.__drawioInternals
 assert.ok(api, 'client exposes its non-enumerable test seam')
 const { EMBED_ORIGIN, EMBED_URL, embedLoadAction, embedEventOf, colorLuminance, embedInitialState, embedEditorReducer, readWorkspaceBytesCompat, workspaceReaderReady, readWorkspaceDiagram } = api
 const labels = api.labelsFor(undefined)
+const previewLabels = api.previewLabels(undefined)
 
 // --------------------------------------------------------- manifest contract
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-assert.equal(manifest.version, '0.6.2')
+assert.equal(manifest.version, '0.6.3')
 for (const version of ['0.3.0-rc.2', '0.3.0-rc.5', '0.3.0', '0.4.0-rc.1', '0.4.0', '0.4.9']) {
   assert.equal(semver.satisfies(version, manifest.engines.dsh), true, 'engines.dsh accepts ' + version)
 }
+assert.equal(semver.satisfies('0.4.1-alpha.1', manifest.engines.dsh, { includePrerelease: true }), true, 'engines.dsh accepts 0.4.1-alpha.1 as DSH checks it')
 for (const version of ['0.3.0-rc.1', '0.4.0-alpha.3', '0.5.0']) {
   assert.equal(semver.satisfies(version, manifest.engines.dsh), false, 'engines.dsh rejects untested ' + version)
 }
@@ -79,6 +83,11 @@ assert.ok(!EMBED_URL.includes('app.diagrams.net'), 'the unframeable app origin i
 assert.ok(api.EMBED_SLOW_AFTER_MS > 0 && api.EMBED_READY_TIMEOUT_MS > api.EMBED_SLOW_AFTER_MS && api.EMBED_EXPORT_TIMEOUT_MS > 0)
 
 const docXml = '<mxfile><diagram name="P"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel></diagram></mxfile>'
+assert.equal(await api.decodeDocumentData(new Blob([docXml])), docXml, 'DSH 0.4.1 Blob content decodes as UTF-8')
+assert.equal(await api.decodeDocumentData(new TextEncoder().encode(docXml)), docXml, 'legacy Uint8Array content still decodes')
+assert.equal(await api.decodeDocumentData(docXml), docXml, 'legacy string content still decodes')
+assert.equal(await api.decodeDocumentData(null), null, 'missing bytes decode to null')
+assert.equal(await api.decodeDocumentData({}), null, 'unrecognized bytes decode to null')
 const docLoad = embedLoadAction({ kind: 'document', xml: docXml }, 'Doc', true)
 assert.deepEqual(docLoad, { action: 'load', title: 'Doc', dark: true, autosave: 1, modified: 'unsavedChanges', xml: docXml })
 assert.equal(docLoad.dark, true)
@@ -552,8 +561,13 @@ console.log('editor UI states: offline, slow, timeout, retry isolation, editor e
 
 // Saved-diagram turn panel: a presenter's Windows path must reach DSH 0.4 as a
 // WorkspaceLocation object, then the panel renders the diagram instead of the
-// "cannot read" row the user saw when a bare string was sent.
-{
+// "cannot read" row the user saw when a bare string was sent. DSH 0.4.1 also
+// returns the bytes as a Blob (older clients used a Uint8Array); both forms
+// must decode to the same preview.
+for (const [contract, payload] of [
+  ['DSH 0.4.1 Blob', () => new Blob([docXml])],
+  ['legacy Uint8Array', () => new TextEncoder().encode(docXml)],
+]) {
   const run = applyWithRows(keys => keys.includes('remote:workspaceFiles') && !keys.includes('remote.workspaceFiles'))
   const filePath = 'D:\\projects\\dsh-drawio-mcp\\diagrams\\功能验证样例.drawio'
   const reads = []
@@ -568,7 +582,7 @@ console.log('editor UI states: offline, slow, timeout, retry isolation, editor e
         absolutePath: location.path,
         version: 'v1',
         offset: 0,
-        data: new TextEncoder().encode(docXml),
+        data: payload(),
         eof: true,
       },
     }
@@ -586,17 +600,89 @@ console.log('editor UI states: offline, slow, timeout, retry isolation, editor e
       labels,
     }))
   })
-  await settle(10)
-  assert.equal(reads.length >= 1, true, 'the saved panel reads the diagram file')
+  await settle(20)
+  assert.equal(reads.length >= 1, true, 'the saved panel reads the diagram file (' + contract + ')')
   assert.deepEqual(reads[0].location, { path: filePath }, 'a bare diagram path reaches DSH 0.4 as a WorkspaceLocation')
-  assert.ok(textOf(container).includes(labels.title()), 'the panel keeps its title')
-  assert.equal(textOf(container).includes(labels.fileFailed()), false, 'the read-failure row is gone')
-  assert.ok(textOf(container).includes(labels.subtitle()), 'the ready row shows the preview subtitle')
+  assert.ok(textOf(container).includes(labels.title()), 'the panel keeps its title (' + contract + ')')
+  assert.equal(textOf(container).includes(labels.fileFailed()), false, 'the read-failure row is gone (' + contract + ')')
+  assert.ok(textOf(container).includes(labels.subtitle()), 'the ready row shows the preview subtitle (' + contract + ')')
   await act(async () => { savedRoot.unmount() })
   container.remove()
   while (run.cleanups.length) run.cleanups.pop()()
 }
-console.log('saved-diagram panel: presenter path reaches 0.4 as a WorkspaceLocation and renders ok')
+console.log('saved-diagram panel: presenter path reaches 0.4 as a WorkspaceLocation and renders Blob and legacy bytes ok')
+
+// Sidebar document preview body and toolbar action. DSH 0.4.1 hands a Blob to
+// both slots; synchronously passing it to TextDecoder used to throw and retire
+// the renderer, leaving the Sidebar preview blank. Legacy byte arrays must
+// still work.
+for (const [contract, payload] of [
+  ['DSH 0.4.1 Blob', () => new Blob([docXml])],
+  ['legacy Uint8Array', () => new TextEncoder().encode(docXml)],
+]) {
+  const content = { kind: 'bytes', data: payload() }
+  const resourceAddress = 'dsh-resource://file/session/s1/diagrams/arch.drawio'
+
+  const bodyContainer = win.document.createElement('div')
+  win.document.body.appendChild(bodyContainer)
+  const bodyRoot = createRoot(bodyContainer)
+  await act(async () => {
+    bodyRoot.render(React.createElement(api.DrawioDocument, { content, resourceAddress }))
+  })
+  await settle(40)
+  const bodyText = textOf(bodyContainer)
+  assert.ok(bodyText.includes(previewLabels.loading()), 'sidebar body decodes ' + contract + ' and starts the preview')
+  assert.equal(bodyText.includes(previewLabels.failed()), false, 'sidebar body does not show the unsupported document row for ' + contract)
+  await act(async () => { bodyRoot.unmount() })
+  bodyContainer.remove()
+
+  const actionContainer = win.document.createElement('div')
+  win.document.body.appendChild(actionContainer)
+  const actionRoot = createRoot(actionContainer)
+  await act(async () => {
+    actionRoot.render(React.createElement(api.DrawioOpen, { content, resourceAddress }))
+  })
+  await settle(40)
+  const actionLink = actionContainer.querySelector('a')
+  assert.ok(actionLink, 'sidebar toolbar renders the open action for ' + contract)
+  assert.match(actionLink.getAttribute('href') ?? '', /^https:\/\/app\.diagrams\.net\/#R/, 'sidebar toolbar builds the editor link from ' + contract)
+  await act(async () => { actionRoot.unmount() })
+  actionContainer.remove()
+}
+console.log('sidebar preview: body and toolbar decode 0.4.1 Blob and legacy Uint8Array ok')
+
+// A pending Blob read for replaced content must not paint over the new file.
+{
+  let release
+  const pendingBytes = new Promise(resolve => { release = resolve })
+  const slowBlob = { size: 1, arrayBuffer: () => pendingBytes }
+  const container = win.document.createElement('div')
+  win.document.body.appendChild(container)
+  const root = createRoot(container)
+  await act(async () => {
+    root.render(React.createElement(api.DrawioDocument, {
+      content: { kind: 'bytes', data: slowBlob },
+      resourceAddress: 'dsh-resource://file/session/s1/diagrams/first.drawio',
+    }))
+  })
+  await act(async () => {
+    root.render(React.createElement(api.DrawioDocument, {
+      content: { kind: 'bytes', data: new Blob(['<not-a-diagram/>']) },
+      resourceAddress: 'dsh-resource://file/session/s1/diagrams/second.drawio',
+    }))
+  })
+  await settle(20)
+  assert.ok(textOf(container).includes(previewLabels.failed()), 'replacement content settles on its own unsupported state')
+  await act(async () => {
+    release(new TextEncoder().encode(docXml).buffer)
+    await sleep(0)
+  })
+  await settle(20)
+  assert.ok(textOf(container).includes(previewLabels.failed()), 'a stale Blob read does not overwrite the replacement content')
+  await act(async () => { root.unmount() })
+  container.remove()
+}
+console.log('sidebar preview: stale Blob reads are ignored after content replacement')
 
 // Restore globals touched by the download stub.
 win.HTMLAnchorElement.prototype.click = originalAnchorClick
